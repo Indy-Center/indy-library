@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SILENT_LOGIN_HREF } from '$lib/sign-in-links';
 import { IDENTITY_URL, cookieJar, fakeIdentity } from '$lib/testing/identity';
 import { run } from '$lib/testing/library';
 import { GET as logout } from '../logout/+server';
 import { GET as login } from './+server';
 import { GET as callback } from './callback/+server';
+import { GET as done } from './done/+server';
 
 /** Signing in and out through identity's OAuth flow, with identity faked over `fetch`. */
 
@@ -83,6 +85,59 @@ describe('/login', () => {
 
 		expect(authorize.searchParams.get('redirect_uri')).toBe('http://localhost:5173/login/callback');
 		expect(jar.set.every((c) => c.options.secure === false)).toBe(true);
+	});
+});
+
+describe('a silent sign-in', () => {
+	const DONE = `${LIBRARY}/login/done`;
+
+	/** The cookies and state a silent sign-in begins with, and what it asked identity. */
+	async function begunSilently() {
+		const { event, jar } = request(SILENT_LOGIN_HREF);
+		const authorize = new URL(await redirectOf(login, event));
+		const cookies = Object.fromEntries(jar.set.map(({ name, value }) => [name, value]));
+		return { cookies, authorize, state: authorize.searchParams.get('state')! };
+	}
+
+	it('asks identity to show the reader nothing', async () => {
+		const { authorize } = await begunSilently();
+
+		expect(authorize.searchParams.get('prompt')).toBe('none');
+	});
+
+	it('signs in a reader identity knows, ending on the blank page', async () => {
+		const { cookies, state } = await begunSilently();
+		const { event, jar } = request(`/login/callback?code=abc&state=${state}`, cookies);
+
+		expect(await redirectOf(callback, event)).toBe(DONE);
+		expect(jar.set).toMatchObject([{ name: 'library_token', value: 'new-token' }]);
+	});
+
+	it('ends on the blank page, with no token, for a reader identity does not know', async () => {
+		const { cookies, state } = await begunSilently();
+		const { event, identity, jar } = request(
+			`/login/callback?error=login_required&state=${state}`,
+			cookies
+		);
+
+		expect(await redirectOf(callback, event)).toBe(DONE);
+		expect(jar.set).toEqual([]);
+		expect(jar.deleted).toEqual(Object.keys(cookies));
+		expect(identity.requests).toEqual([]);
+	});
+
+	it('is a 400 for a login_required with another state', async () => {
+		const { cookies } = await begunSilently();
+		const { event } = request('/login/callback?error=login_required&state=other', cookies);
+
+		await expect(async () => run(callback, event)).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('ends on a page only the library may frame', async () => {
+		const response = await run(done, {});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'self'");
 	});
 });
 

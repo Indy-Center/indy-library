@@ -8,4 +8,10 @@ export function loginHref(returnUrl: string): string {
 	return `/login?return_url=${encodeURIComponent(returnUrl)}`;
 }
 
+/**
+ * Signs in a reader identity already knows, showing nothing: for a hidden iframe. It ends on a
+ * blank page of the library's own, signed in or not.
+ */
+export const SILENT_LOGIN_HREF = `${loginHref('/login/done')}&prompt=none`;
+
 export const LOGOUT_HREF = '/logout';

@@ -7,7 +7,7 @@ import { cacheApiStore, createCms, memoryStore, type Cms } from '$lib/server/cms
 import { createTeaching } from '$lib/server/teaching';
 
 /** Signing in and out: reachable without a session, and none is read. */
-const SIGN_IN_ROUTES = ['/login', '/login/callback', '/logout'];
+const SIGN_IN_ROUTES = ['/login', '/login/callback', '/login/done', '/logout'];
 
 /** Greets a reader who is signed in, and asks one who is not to sign in. */
 const WELCOME_ROUTE = '/';

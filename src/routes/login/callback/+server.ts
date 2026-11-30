@@ -9,6 +9,10 @@ export const GET: RequestHandler = async (event) => {
 	const code = event.url.searchParams.get('code');
 	const state = event.url.searchParams.get('state');
 	const returnUrl = state && endSignIn(event.cookies, state);
+	// The cookie's URL is checked again: it is only as trustworthy as the browser.
+	const goBack = () => redirect(302, ownUrl(returnUrl, event.url));
+	// The answer to `prompt=none` for a reader identity does not know.
+	if (returnUrl && event.url.searchParams.get('error') === 'login_required') goBack();
 	if (!code || !returnUrl) error(400, EXPIRED);
 
 	const exchanged = await exchangeCode(event, code).catch((err) => {
@@ -18,6 +22,5 @@ export const GET: RequestHandler = async (event) => {
 	if (!exchanged) error(400, EXPIRED);
 
 	setToken(event, exchanged.token, exchanged.maxAge);
-	// The cookie's URL is checked again: it is only as trustworthy as the browser.
-	redirect(302, ownUrl(returnUrl, event.url));
+	return goBack();
 };

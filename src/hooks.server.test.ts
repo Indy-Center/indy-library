@@ -165,7 +165,7 @@ describe('handle', () => {
 		expect(after.event.locals.session?.roles).toEqual([]);
 	});
 
-	it.each(['/login', '/login/callback', '/logout'])(
+	it.each(['/login', '/login/callback', '/login/done', '/logout'])(
 		'lets a reader with no token reach %s',
 		async (route) => {
 			const { event } = requestTo(`https://library.flyindycenter.com${route}`, { route });

@@ -86,9 +86,12 @@ refuses (a 401, which clears the cookie), the reader is redirected to `/login`
 with the absolute URL they asked for, and comes back to it. When identity fails
 or takes over 5 seconds the reader is signed out for that request only: the
 cookie stays. The welcome page is the exception: it asks a reader with no session
-to sign in instead of redirecting them.
+to sign in instead of redirecting them, and checks once per tab, in a hidden
+iframe, whether identity already knows them from another app. That is `/login`
+with `prompt=none`: identity answers with a code or `login_required` and shows
+nothing, and the iframe ends on the blank `/login/done`.
 
-`/login`, `/login/callback` and `/logout` read no session, so signing out clears
+`/login`, `/login/callback`, `/login/done` and `/logout` read no session, so signing out clears
 the cookie even while identity is down. The gate is in
 `handle`, never in a layout load, which would stop protecting pages on client
 navigation.

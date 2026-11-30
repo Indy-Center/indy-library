@@ -79,9 +79,13 @@ function client(event: RequestEvent) {
 	};
 }
 
-/** Where the browser goes to sign in. Identity sends it back to `/login/callback`. */
-export function authorizeUrl(event: RequestEvent, state: string): string {
+/**
+ * Where the browser goes to sign in. Identity sends it back to `/login/callback`. When `silent`,
+ * it does so at once, with no code for a reader it does not already know.
+ */
+export function authorizeUrl(event: RequestEvent, state: string, silent: boolean): string {
 	const query = new URLSearchParams({ response_type: 'code', ...client(event), state });
+	if (silent) query.set('prompt', 'none');
 	return identityUrl(event.platform, `/oauth/authorize?${query}`);
 }
 
