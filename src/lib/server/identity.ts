@@ -32,27 +32,32 @@ function cookieOptions(url: URL, path: string) {
 	return { path, httpOnly: true, sameSite: 'lax', secure: url.hostname !== 'localhost' } as const;
 }
 
-/** A sign-in in progress: the state identity echoes back, and the page to go back to. */
-const STATE_COOKIE = 'library_login_state';
-const RETURN_COOKIE = 'library_login_return';
+/**
+ * A sign-in in progress: a cookie named by the state identity echoes back, holding the page to go
+ * back to. One each, so that signing in from two tabs at once works.
+ */
+const signInCookie = (state: string) => `library_login_${state}`;
 const SIGN_IN_PATH = '/login';
 
 /** How long a reader has to sign in at VATSIM; identity allows the same. */
 const SIGN_IN_MAX_AGE_SECONDS = 10 * 60;
 
 export function beginSignIn(event: RequestEvent, state: string, returnUrl: string): void {
-	const options = { ...cookieOptions(event.url, SIGN_IN_PATH), maxAge: SIGN_IN_MAX_AGE_SECONDS };
-	event.cookies.set(STATE_COOKIE, state, options);
-	event.cookies.set(RETURN_COOKIE, returnUrl, options);
+	event.cookies.set(signInCookie(state), returnUrl, {
+		...cookieOptions(event.url, SIGN_IN_PATH),
+		maxAge: SIGN_IN_MAX_AGE_SECONDS
+	});
 }
 
-/** Reads the sign-in in progress and clears it: each state is good for one callback. */
-export function endSignIn(cookies: Cookies) {
-	const state = cookies.get(STATE_COOKIE);
-	const returnUrl = cookies.get(RETURN_COOKIE);
-	cookies.delete(STATE_COOKIE, { path: SIGN_IN_PATH });
-	cookies.delete(RETURN_COOKIE, { path: SIGN_IN_PATH });
-	return { state, returnUrl };
+/**
+ * The page to go back to after the sign-in with this state, or null when this browser began none.
+ * Clears it: each state is good for one callback.
+ */
+export function endSignIn(cookies: Cookies, state: string): string | null {
+	const returnUrl = cookies.get(signInCookie(state));
+	if (!returnUrl) return null;
+	cookies.delete(signInCookie(state), { path: SIGN_IN_PATH });
+	return returnUrl;
 }
 
 export function setToken(event: RequestEvent, token: string, maxAge: number | undefined): void {

@@ -64,7 +64,7 @@ describe('/login', () => {
 			redirect_uri: 'https://library.flyindycenter.com/login/callback',
 			state
 		});
-		expect(jar.set.map((c) => c.value)).toEqual([state, DRAFT]);
+		expect(jar.set).toMatchObject([{ name: `library_login_${state}`, value: DRAFT }]);
 		for (const { options } of jar.set) {
 			expect(options).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax' });
 			expect(options.maxAge).toBeGreaterThan(0);
@@ -134,6 +134,24 @@ describe('/login/callback', () => {
 		expect(await redirectOf(callback, event)).toBe('https://library.flyindycenter.com/');
 	});
 
+	it('finishes two sign-ins begun at once, each on its own page', async () => {
+		const first = await begun(`${LIBRARY}/first`);
+		const second = await begun(`${LIBRARY}/second`);
+		const { event, jar } = request(`/login/callback?code=abc&state=${first.state}`, {
+			...first.cookies,
+			...second.cookies
+		});
+
+		expect(await redirectOf(callback, event)).toBe(`${LIBRARY}/first`);
+		expect(jar.deleted).toEqual(Object.keys(first.cookies));
+
+		const { event: later } = request(
+			`/login/callback?code=abc&state=${second.state}`,
+			second.cookies
+		);
+		expect(await redirectOf(callback, later)).toBe(`${LIBRARY}/second`);
+	});
+
 	it('goes to / when the return URL cookie was changed to another host', async () => {
 		const { cookies, state } = await begun();
 		const changed = Object.fromEntries(
@@ -157,13 +175,16 @@ describe('/login/callback', () => {
 	it.each([
 		['no state', '/login/callback?code=abc'],
 		['another state', '/login/callback?code=abc&state=other'],
-		['an empty state', '/login/callback?code=abc&state=']
+		['an empty state', '/login/callback?code=abc&state='],
+		['a state no cookie can be named by', '/login/callback?code=abc&state=%3B%20%0A']
 	])('is a 400 with %s, and keeps no token', async (_, href) => {
 		const { cookies } = await begun();
 		const { event, identity, jar } = request(href, cookies);
 
 		await expect(async () => run(callback, event)).rejects.toMatchObject({ status: 400 });
 		expect(jar.set).toEqual([]);
+		// The sign-in in progress can still finish.
+		expect(jar.deleted).toEqual([]);
 		expect(identity.requests).toEqual([]);
 	});
 

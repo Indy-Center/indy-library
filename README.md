@@ -70,7 +70,7 @@ its client id, `indy-library`, is a label and there is no secret.
 
 | Route             | Does                                                                                                                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`          | Keeps a `state` and `?return_url=` in cookies for 10 minutes and redirects to identity's `/oauth/authorize`                                                                         |
+| `/login`          | Keeps `?return_url=` for 10 minutes in a cookie named by a new `state`, one per sign-in, and redirects to identity's `/oauth/authorize`                                             |
 | `/login/callback` | Checks `state` (a 400 if it does not match), exchanges the code at `/oauth/token`, keeps the access token in the `library_token` cookie, and returns the reader to their page       |
 | `/logout`         | Clears `library_token` and redirects to identity's `/logout`, which ends the reader's sessions in every app, then returns them to the library's home page (and so to sign in again) |
 
