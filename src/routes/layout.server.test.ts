@@ -41,6 +41,15 @@ describe('root layout', () => {
 		expect(data.member).not.toHaveProperty('pilotRating');
 	});
 
+	it('gives a visitor who is not signed in no member and nothing from the CMS', async () => {
+		const lib = library();
+		const data = await run(load, layoutEvent(null, lib));
+
+		expect(data.member).toBeUndefined();
+		expect(data.positions).toEqual([]);
+		expect(lib.cms.requests).toEqual([]);
+	});
+
 	describe('positions', () => {
 		it("gives the page the catalogue's positions as the CMS serves them", async () => {
 			const data = await run(load, layoutEvent(session('1000002')));

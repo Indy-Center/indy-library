@@ -28,7 +28,7 @@ export const load = (async ({ locals, cookies }) => {
 		timeZone: readTimeZone(cookies),
 		// For Centerline's `Position` (its positions lookup): only the catalogue's positions, never
 		// the whole catalogue, which stays on the server. The library's own CMS read, so a page that
-		// needs the catalogue too shares it.
-		positions: await cataloguePositions(locals)
+		// needs the catalogue too shares it. None on the welcome page before signing in.
+		positions: locals.session ? await cataloguePositions(locals) : []
 	};
 }) satisfies LayoutServerLoad;

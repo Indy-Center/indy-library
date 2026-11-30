@@ -44,7 +44,7 @@ function requestTo(href: string, opts: Request = {}) {
 	const jar = cookieJar(opts.cookies);
 	const event = {
 		url: new URL(href),
-		route: { id: opts.route ?? '/' },
+		route: { id: opts.route ?? '/courses' },
 		cookies: jar.cookies,
 		platform: {
 			env: { PUBLIC_IDENTITY_URL: IDENTITY_URL, IDENTITY_CLIENT_ID: 'indy-library' }
@@ -176,6 +176,40 @@ describe('handle', () => {
 			expect(resolve).toHaveBeenCalled();
 		}
 	);
+
+	describe('on the welcome page', () => {
+		it.each([
+			['has no token', {}, 'down' as const, []],
+			['has a token identity refuses', signedIn, 401, ['library_token']],
+			['cannot be checked, as identity is down', signedIn, 'down' as const, []]
+		])('lets a reader through signed out who %s', async (_, cookies, userinfo, deleted) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const { event, jar } = requestTo(HOME, { route: '/', cookies, identity: { userinfo } });
+			const resolve = ok();
+
+			await handle({ event, resolve });
+
+			expect(resolve).toHaveBeenCalled();
+			expect(event.locals.session).toBeNull();
+			expect(jar.deleted).toEqual(deleted);
+			logged.mockRestore();
+		});
+
+		it('knows a reader who is signed in', async () => {
+			const { event } = requestTo(HOME, { route: '/', cookies: signedIn });
+
+			await handle({ event, resolve: ok() });
+
+			expect(event.locals.session?.name).toBe('Reader 1000002');
+		});
+	});
+
+	it('sends a reader with no token who asks for a page that does not exist to sign in', async () => {
+		const { event } = requestTo('https://library.flyindycenter.com/nowhere');
+		Object.assign(event.route, { id: null });
+
+		await expect(handle({ event, resolve: ok() })).rejects.toMatchObject({ status: 302 });
+	});
 
 	it('lets a reader sign out while identity is down', async () => {
 		const { event } = requestTo('https://library.flyindycenter.com/logout', {

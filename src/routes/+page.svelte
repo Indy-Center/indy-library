@@ -1,13 +1,9 @@
 <script lang="ts">
-	import {
-		Badge,
-		Card,
-		EmptyState,
-		Heading,
-		Icon,
-		PageHeader
-	} from '@indy-center/centerline-svelte';
-	import { mdiSchool } from '@mdi/js';
+	import { page } from '$app/state';
+	import { Button, Card, Heading, Icon, PageHeader } from '@indy-center/centerline-svelte';
+	import { mdiLogin } from '@mdi/js';
+	import { SECTIONS } from '$lib/nav';
+	import { loginHref } from '$lib/sign-in-links';
 
 	let { data } = $props();
 </script>
@@ -16,37 +12,31 @@
 	<title>Library | Indy Center</title>
 </svelte:head>
 
-<PageHeader title="Courses">The current edition of every Indy Center course.</PageHeader>
-
-{#if data.courses.length === 0}
-	<EmptyState title="No courses yet" level={2} class="mt-8">
-		No course has been published yet.
-	</EmptyState>
-{:else}
+{#if data.member}
+	<PageHeader title="{data.member.name}, welcome to the Indy Library!">
+		Courses and lesson plans for Indy Center's controllers.
+	</PageHeader>
 	<ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-		{#each data.courses as course (course.code)}
+		{#each SECTIONS as section (section.href)}
 			<Card as="li" flush>
-				<!-- The link fills the flush card and brings its padding, so its inset focus ring
-				     reaches the card's edges. -->
+				<!-- The link fills the flush card, as on the course list. -->
 				<a
-					href={course.hasCurrent
-						? `/courses/${course.code}`
-						: `/courses/${course.code}?version=draft`}
-					class="block h-full p-4 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+					href={section.href}
+					class="flex h-full flex-col items-center gap-4 p-8 text-center hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 				>
-					<div class="flex items-center gap-2 font-mono text-sm">
-						<Icon path={mdiSchool} />
-						{course.code}
-					</div>
-					<Heading level={2} look={3} class="mt-2">{course.title}</Heading>
-					<p class="mt-2 text-sm text-muted-foreground">{course.facts.join(' · ')}</p>
-					{#if course.draft !== null}
-						<Badge variant="yellow" pill size="sm" class="mt-3">
-							{course.hasCurrent ? `Draft edition ${course.draft} in progress` : 'Draft only'}
-						</Badge>
-					{/if}
+					<Icon path={section.icon} size={64} />
+					<Heading level={2} look={3}>{section.label}</Heading>
 				</a>
 			</Card>
 		{/each}
 	</ul>
+{:else}
+	<PageHeader title="Welcome to the Indy Library!">
+		Courses and lesson plans for Indy Center's controllers. Sign in with your VATSIM account to read
+		them.
+	</PageHeader>
+	<Button href={loginHref(page.url.href)} size="lg" class="mt-8">
+		<Icon path={mdiLogin} />
+		Sign in with VATSIM
+	</Button>
 {/if}

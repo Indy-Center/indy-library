@@ -34,17 +34,6 @@
 		}
 	];
 
-	const isUnder = (path: string, section: string) =>
-		path === section || path.startsWith(`${section}/`);
-
-	// The nav marks the link a path is under, and "/" only on itself; a course's pages and the
-	// tasks they teach belong to Courses, so they are marked as "/".
-	let current = $derived(
-		isUnder(page.url.pathname, '/courses') || isUnder(page.url.pathname, '/tasks')
-			? '/'
-			: page.url.pathname
-	);
-
 	let signInHref = $derived(loginHref(page.url.href));
 </script>
 
@@ -56,7 +45,7 @@
 	<Header
 		{app}
 		nav={SECTIONS}
-		{current}
+		current={page.url.pathname}
 		member={data.member}
 		{signInHref}
 		signOutHref={LOGOUT_HREF}

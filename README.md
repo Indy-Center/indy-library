@@ -17,11 +17,12 @@ system (see Centerline below).
 
 ## Pages
 
-Every page needs a session; there are no public pages.
+Every page but the welcome page (`/`) needs a session.
 
 | Route                               | Shows                                                                                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                 | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
+| `/`                                 | A welcome: by name with a card for each section when signed in, else a button to sign in. Nothing from the CMS is sent to a visitor who is not signed in                                                              |
+| `/courses`                          | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
 | `/courses/{code}`                   | The current edition: its facts (enrolment, Academy exam, length, consolidation, rating exam, credential earned, Moodle), modules in order with their lesson plans (task and scenario counts), the completion standard |
 | `/courses/{code}/lesson-plans/{id}` | Code, time, exam flag, minimum grade, body, lesson outline, resources, tasks grouped by the top of the task tree (every level folds), scenarios (each folds; teachers see their events and setup), previous and next  |
 
@@ -68,11 +69,11 @@ Through the OAuth flow of [identity](https://id.flyindycenter.com/docs)
 client: identity lets any app on `*.flyindycenter.com` or localhost sign in, so
 its client id, `indy-library`, is a label and there is no secret.
 
-| Route             | Does                                                                                                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`          | Keeps `?return_url=` for 10 minutes in a cookie named by a new `state`, one per sign-in, and redirects to identity's `/oauth/authorize`                                             |
-| `/login/callback` | Checks `state` (a 400 if it does not match), exchanges the code at `/oauth/token`, keeps the access token in the `library_token` cookie, and returns the reader to their page       |
-| `/logout`         | Clears `library_token` and redirects to identity's `/logout`, which ends the reader's sessions in every app, then returns them to the library's home page (and so to sign in again) |
+| Route             | Does                                                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`          | Keeps `?return_url=` for 10 minutes in a cookie named by a new `state`, one per sign-in, and redirects to identity's `/oauth/authorize`                                       |
+| `/login/callback` | Checks `state` (a 400 if it does not match), exchanges the code at `/oauth/token`, keeps the access token in the `library_token` cookie, and returns the reader to their page |
+| `/logout`         | Clears `library_token` and redirects to identity's `/logout`, which ends the reader's sessions in every app, then returns them to the library's welcome page                  |
 
 `library_token` is HttpOnly, Secure, SameSite=Lax and sent only to the library's
 own host. A return URL on any other host is replaced by the home page.
@@ -84,10 +85,11 @@ ban or a role change counts at once. `locals.session` is the library's own
 refuses (a 401, which clears the cookie), the reader is redirected to `/login`
 with the absolute URL they asked for, and comes back to it. When identity fails
 or takes over 5 seconds the reader is signed out for that request only: the
-cookie stays.
+cookie stays. The welcome page is the exception: it asks a reader with no session
+to sign in instead of redirecting them.
 
-Only `/login`, `/login/callback` and `/logout` are reachable without a session,
-so signing out clears the cookie even while identity is down. The gate is in
+`/login`, `/login/callback` and `/logout` read no session, so signing out clears
+the cookie even while identity is down. The gate is in
 `handle`, never in a layout load, which would stop protecting pages on client
 navigation.
 
