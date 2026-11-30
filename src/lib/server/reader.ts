@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import type { SessionContext } from '@indy-center/identity';
 import { CmsUnavailableError } from '$lib/server/cms';
+import type { Session } from '$lib/server/identity';
 import { isTrainingStaff } from '$lib/permissions';
 import type { ShownPosition } from '$lib/positions';
 import type {
@@ -40,12 +40,9 @@ export function wantsDraft(url: URL): boolean {
 }
 
 /** A course's draft is for its authors (by CID), the Training Admin and lead instructors. */
-export function maySeeDraft(
-	session: SessionContext | null,
-	course: { authors: string[] }
-): boolean {
+export function maySeeDraft(session: Session | null, course: { authors: string[] }): boolean {
 	if (!session) return false;
-	return isTrainingStaff(session.roles) || course.authors.includes(session.user.cid);
+	return isTrainingStaff(session.roles) || course.authors.includes(session.cid);
 }
 
 /** The course as the CMS lists it, or undefined when there is no such course. */
@@ -94,7 +91,7 @@ export async function maySeeTeacherNotes(locals: App.Locals, courseCode: string)
 	const session = locals.session;
 	if (!session) return false;
 	if (isTrainingStaff(session.roles)) return true;
-	const taught = await locals.teaching.coursesTaught(session.user.cid);
+	const taught = await locals.teaching.coursesTaught(session.cid);
 	return taught?.includes(courseCode) ?? false;
 }
 

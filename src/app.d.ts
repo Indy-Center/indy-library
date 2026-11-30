@@ -1,5 +1,5 @@
-import type { IdentityBinding, SessionContext } from '@indy-center/identity';
 import type { Cms } from '$lib/server/cms';
+import type { Session } from '$lib/server/identity';
 import type { Teaching, TeachingBinding } from '$lib/server/teaching';
 
 declare global {
@@ -20,8 +20,8 @@ declare global {
 
 	namespace App {
 		interface Locals {
-			/** Never null past `handle`: every page needs a session. */
-			session: SessionContext | null;
+			/** Never null past `handle`, except on the sign-in routes: every page needs a session. */
+			session: Session | null;
 			/** The courseware documents, read from the CMS and kept for a few minutes. */
 			cms: Cms;
 			/** training-tools' answer to "which courses may this person teach?". */
@@ -29,10 +29,9 @@ declare global {
 		}
 
 		interface Platform {
-			// `wrangler types` only knows IDENTITY and TRAINING as bare Fetchers, so they are
-			// replaced with their RPC shapes. Optional, because `vite dev` may run without them.
-			env: Omit<Cloudflare.Env, 'IDENTITY' | 'TRAINING'> & {
-				IDENTITY?: IdentityBinding;
+			// `wrangler types` only knows TRAINING as a bare Fetcher, so it is replaced with its RPC
+			// shape. Optional, because `vite dev` may run without it.
+			env: Omit<Cloudflare.Env, 'TRAINING'> & {
 				TRAINING?: TeachingBinding;
 			};
 			// The adapter declares this against @cloudflare/workers-types, which this project

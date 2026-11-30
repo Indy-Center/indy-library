@@ -1,5 +1,4 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import type { SessionContext } from '@indy-center/identity';
 import { createCms, memoryStore } from '$lib/server/cms';
 import { createTeaching } from '$lib/server/teaching';
 import { Role } from '$lib/permissions';
@@ -77,13 +76,8 @@ export function previewLocals(
 	event: RequestEvent
 ): Pick<App.Locals, 'session' | 'cms' | 'teaching'> {
 	const reader = PREVIEW_READERS[pickReader(event)];
-	const reading: SessionContext = session(
-		reader.cid,
-		reader.roles,
-		'ratings' in reader ? reader.ratings : {}
-	);
 	return {
-		session: reading,
+		session: session(reader.cid, reader.roles, 'ratings' in reader ? reader.ratings : {}),
 		cms: createCms({
 			baseUrl: CMS_URL,
 			token: TOKEN,

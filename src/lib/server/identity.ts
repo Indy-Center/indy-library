@@ -1,46 +1,155 @@
-import type { RequestEvent } from '@sveltejs/kit';
-import type { SessionContext } from '@indy-center/identity';
-import { LOCAL_IDENTITY_URL } from '$lib/identity-links';
+import type { Cookies, RequestEvent } from '@sveltejs/kit';
 
-/** Identity's session cookie, set on `.flyindycenter.com` so every subdomain can read it. */
-export const SESSION_COOKIE = 'fic_session';
+/** A signed-in reader: the only claims the library reads from identity. */
+export type Session = {
+	/** VATSIM CID. */
+	cid: string;
+	/** Identity's name for them, or their CID when it has none. */
+	name: string;
+	/** `app:permission` strings, such as `training:admin`. */
+	roles: string[];
+	/** VATSIM's short controller and pilot rating codes; null when identity has none. */
+	rating: string | null;
+	pilotRating: string | null;
+};
+
+/** Identity's access token, in a cookie on the library's own host. */
+const TOKEN_COOKIE = 'library_token';
+
+/** How long identity may take to answer before it counts as down. */
+const IDENTITY_TIMEOUT_MS = 5_000;
+
+/** Identity's own URL: `PUBLIC_IDENTITY_URL`, or a locally-running identity when it is unset. */
+export function identityUrl(platform: App.Platform | undefined, path: string): string {
+	return `${platform?.env.PUBLIC_IDENTITY_URL || 'http://localhost:8787'}${path}`;
+}
 
 /**
- * Read the session cookie, validate it via the IDENTITY service binding, and
- * return the joined SessionContext. Returns null when:
- *   - no session cookie is present
- *   - the IDENTITY binding is not configured (local dev, misconfig)
- *   - the binding throws (network error, identity deploy in progress)
- *   - the binding returns null (unknown/expired/invalidated token)
- *
- * This app never sets, refreshes, or deletes the session cookie. Identity owns
- * the cookie lifecycle through its own /login and /logout endpoints.
+ * Cookies are Secure except on http://localhost, where some browsers refuse Secure ones. None has
+ * a domain, so only the library's own host is sent them.
  */
-export async function getSessionContext(event: RequestEvent): Promise<SessionContext | null> {
-	const token = event.cookies.get(SESSION_COOKIE);
+function cookieOptions(url: URL, path: string) {
+	return { path, httpOnly: true, sameSite: 'lax', secure: url.hostname !== 'localhost' } as const;
+}
+
+/** A sign-in in progress: the state identity echoes back, and the page to go back to. */
+const STATE_COOKIE = 'library_login_state';
+const RETURN_COOKIE = 'library_login_return';
+const SIGN_IN_PATH = '/login';
+
+/** How long a reader has to sign in at VATSIM; identity allows the same. */
+const SIGN_IN_MAX_AGE_SECONDS = 10 * 60;
+
+export function beginSignIn(event: RequestEvent, state: string, returnUrl: string): void {
+	const options = { ...cookieOptions(event.url, SIGN_IN_PATH), maxAge: SIGN_IN_MAX_AGE_SECONDS };
+	event.cookies.set(STATE_COOKIE, state, options);
+	event.cookies.set(RETURN_COOKIE, returnUrl, options);
+}
+
+/** Reads the sign-in in progress and clears it: each state is good for one callback. */
+export function endSignIn(cookies: Cookies) {
+	const state = cookies.get(STATE_COOKIE);
+	const returnUrl = cookies.get(RETURN_COOKIE);
+	cookies.delete(STATE_COOKIE, { path: SIGN_IN_PATH });
+	cookies.delete(RETURN_COOKIE, { path: SIGN_IN_PATH });
+	return { state, returnUrl };
+}
+
+export function setToken(event: RequestEvent, token: string, maxAge: number | undefined): void {
+	event.cookies.set(TOKEN_COOKIE, token, { ...cookieOptions(event.url, '/'), maxAge });
+}
+
+export function clearToken(cookies: Cookies): void {
+	cookies.delete(TOKEN_COOKIE, { path: '/' });
+}
+
+/**
+ * The library signs in as an unregistered first-party client, which identity allows on
+ * `*.flyindycenter.com` and localhost: its id is a label, and it has no secret.
+ */
+function client(event: RequestEvent) {
+	return {
+		client_id: event.platform?.env.IDENTITY_CLIENT_ID || 'indy-library',
+		redirect_uri: `${event.url.origin}/login/callback`
+	};
+}
+
+/** Where the browser goes to sign in. Identity sends it back to `/login/callback`. */
+export function authorizeUrl(event: RequestEvent, state: string): string {
+	const query = new URLSearchParams({ response_type: 'code', ...client(event), state });
+	return identityUrl(event.platform, `/oauth/authorize?${query}`);
+}
+
+/** The access token for a sign-in's code, or null when identity refuses the code. */
+export async function exchangeCode(
+	event: RequestEvent,
+	code: string
+): Promise<{ token: string; maxAge: number | undefined } | null> {
+	const response = await fetch(identityUrl(event.platform, '/oauth/token'), {
+		method: 'POST',
+		body: new URLSearchParams({ grant_type: 'authorization_code', code, ...client(event) }),
+		signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS)
+	});
+	if (response.status === 400) return null;
+	if (!response.ok) throw new Error(`/oauth/token answered ${response.status}`);
+	const { access_token, expires_in } = (await response.json()) as Record<string, unknown>;
+	if (typeof access_token !== 'string' || !access_token) {
+		throw new Error('/oauth/token answered without a token');
+	}
+	return {
+		token: access_token,
+		maxAge: typeof expires_in === 'number' ? expires_in : undefined
+	};
+}
+
+/**
+ * `returnUrl` when it is one of the library's own, else the library's home page. Always absolute,
+ * so that a path such as `//example.com` can never be read as another host.
+ */
+export function ownUrl(returnUrl: string | null | undefined, library: URL): string {
+	const home = `${library.origin}/`;
+	if (!returnUrl || !URL.canParse(returnUrl, library.origin)) return home;
+	const url = new URL(returnUrl, library.origin);
+	return url.origin === library.origin ? url.href : home;
+}
+
+/**
+ * Who is signed in, asked of identity on every request so that a sign-out, a ban or a role change
+ * counts at once. Null when there is no token, when identity refuses it (the cookie is cleared),
+ * or when identity cannot answer (the cookie is kept, for when it can).
+ */
+export async function getSession(event: RequestEvent): Promise<Session | null> {
+	const token = event.cookies.get(TOKEN_COOKIE);
 	if (!token) return null;
 
-	const identity = event.platform?.env.IDENTITY;
-	if (!identity) {
-		console.warn('[indy-library] IDENTITY binding unavailable; treating request as logged out');
-		return null;
-	}
-
 	try {
-		return await identity.getSessionContext(token);
+		const response = await fetch(identityUrl(event.platform, '/oauth/userinfo'), {
+			headers: { Authorization: `Bearer ${token}` },
+			signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS)
+		});
+		if (response.status === 401) {
+			clearToken(event.cookies);
+			return null;
+		}
+		if (!response.ok) throw new Error(`/oauth/userinfo answered ${response.status}`);
+		return toSession(await response.json());
 	} catch (err) {
-		console.error('[indy-library] identity.getSessionContext threw', err);
+		console.error('[indy-library] identity could not say who is signed in', err);
 		return null;
 	}
 }
 
-/**
- * Base URL of the identity Worker, for the outbound /login and /logout links.
- * Comes from the `PUBLIC_IDENTITY_URL` var (wrangler.jsonc in production,
- * .dev.vars locally).
- */
-export function resolveIdentityUrl(platform: App.Platform | undefined): string {
-	const fromEnv = (platform?.env as Record<string, unknown> | undefined)?.PUBLIC_IDENTITY_URL;
-	if (typeof fromEnv === 'string' && fromEnv.length > 0) return fromEnv;
-	return LOCAL_IDENTITY_URL;
+function toSession(claims: Record<string, unknown>): Session {
+	const { sub, name, roles, rating, pilot_rating } = claims;
+	if (typeof sub !== 'string' || !sub || !Array.isArray(roles)) {
+		throw new Error('/oauth/userinfo answered without sub or roles');
+	}
+	const text = (claim: unknown) => (typeof claim === 'string' && claim.trim()) || null;
+	return {
+		cid: sub,
+		name: text(name) ?? sub,
+		roles,
+		rating: text(rating),
+		pilotRating: text(pilot_rating)
+	};
 }

@@ -1,15 +1,17 @@
 import { redirect, type Handle } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { colorSchemeHandle } from '@indy-center/centerline-svelte/hooks';
-import { getSessionContext, resolveIdentityUrl } from '$lib/server/identity';
-import { loginUrl } from '$lib/identity-links';
+import { getSession } from '$lib/server/identity';
+import { loginHref } from '$lib/sign-in-links';
 import { cacheApiStore, createCms, memoryStore, type Cms } from '$lib/server/cms';
 import { createTeaching } from '$lib/server/teaching';
 
+/** The only routes reachable without a session. */
+const SIGN_IN_ROUTES = ['/login', '/login/callback'];
+
 /**
- * Loads the session once per request, then gates. Every page needs a session: there is no
- * public page, so a reader with none is sent to identity and brought back to the page they
- * asked for.
+ * Loads the session once per request, then gates. Every page needs a session: a reader with none
+ * is sent to sign in and brought back to the page they asked for.
  *
  * The gate lives here rather than in a +layout.server.ts on purpose: a layout's server load
  * does not re-run on navigation beneath it, form actions run before any load, and +server.ts
@@ -25,12 +27,13 @@ const libraryHandle: Handle = async ({ event, resolve }) => {
 		return resolve(event);
 	}
 
-	event.locals.session = await getSessionContext(event);
+	// Signing in has no session to load, and neither route reads anything from `locals`.
+	event.locals.session = null;
+	if (SIGN_IN_ROUTES.includes(event.route.id ?? '')) return resolve(event);
 
-	if (!event.locals.session) {
-		// event.url.href is absolute; identity 400s on a bare path.
-		redirect(302, loginUrl(resolveIdentityUrl(event.platform), event.url.href));
-	}
+	event.locals.session = await getSession(event);
+
+	if (!event.locals.session) redirect(302, loginHref(event.url.href));
 
 	event.locals.cms = cmsFor(event.platform);
 	// Per request, so training-tools is asked at most once per request, and only by a page that

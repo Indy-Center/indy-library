@@ -1,5 +1,5 @@
-import type { SessionContext } from '@indy-center/identity';
 import { createCms, memoryStore } from '$lib/server/cms';
+import type { Session } from '$lib/server/identity';
 import { createTeaching, type TeachingBinding } from '$lib/server/teaching';
 import { catalogue, courseList, sgcCurrent, sgcDraft, alcCurrent, xnewDraft } from './fixtures';
 
@@ -88,7 +88,7 @@ export function library(
 		training,
 		store,
 		clock,
-		event(reader: SessionContext | null, href: string, params: Record<string, string> = {}) {
+		event(reader: Session | null, href: string, params: Record<string, string> = {}) {
 			return {
 				url: new URL(href, 'https://library.flyindycenter.com'),
 				params,
