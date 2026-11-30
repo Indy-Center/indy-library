@@ -3,9 +3,9 @@
 Indy Center's courseware library, at
 [library.flyindycenter.com](https://library.flyindycenter.com). Anyone signed in
 through Indy Center's identity service reads the current version of every
-course: its modules, lesson plans, scenarios, and the tasks and competencies
-they teach. Teachers of a course also see its teacher notes, and a course's
-authors can read its draft before it is published.
+course: its modules and lesson plans, with each lesson plan's outline, resources,
+tasks and scenarios. Teachers of a course also see its teacher notes, and a
+course's authors can read its draft before it is published.
 
 The courseware is written by training staff in the CMS (Payload, at
 `cms.flyindycenter.com`). This app only reads it; nothing is written here, and
@@ -19,15 +19,14 @@ system (see Centerline below).
 
 Every page needs a session; there are no public pages.
 
-| Route                               | Shows                                                                                                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/`                                 | A card for every course with a current edition, plus drafts the reader may see                                                                                                                         |
-| `/courses/{code}`                   | The current edition: its facts (enrolment, Academy exam, length, consolidation, rating exam, credential earned, Moodle), modules in order with their lesson plans, the completion standard             |
-| `/courses/{code}/lesson-plans/{id}` | Body, time, code, exam flag, minimum grade, theory items in order, scenarios offered with each one's student position (radio name, short name, sector, frequency)                                      |
-| `/courses/{code}/scenarios/{id}`    | Airport, student and teacher positions (radio name, short name, sector, frequency; marked when retired), difficulty, live or sim, practical tasks (required or optional), the lesson plans offering it |
-| `/tasks/{id}`                       | Number, name, description, place in the task tree, tasks beneath it, mapped competencies (inherited too), Sources                                                                                      |
-| `/competencies`                     | A tab per framework edition (`?edition=`), each top-level competency folded over everything beneath it                                                                                                 |
-| `/competencies/{id}`                | Text, source reference, rubric wording, the competencies beneath it, and every task mapped to it                                                                                                       |
+| Route                               | Shows                                                                                                                                                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                 | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
+| `/courses/{code}`                   | The current edition: its facts (enrolment, Academy exam, length, consolidation, rating exam, credential earned, Moodle), modules in order with their lesson plans (task and scenario counts), the completion standard |
+| `/courses/{code}/lesson-plans/{id}` | Code, time, exam flag, minimum grade, body, lesson outline, resources, tasks grouped by the top of the task tree (every level folds), scenarios (each folds; teachers see their events and setup), previous and next  |
+
+The old scenario URL, `/courses/{code}/scenarios/{id}`, redirects (308) to
+`/courses/{code}`, keeping `?version=draft`. Task and competency URLs are 404s.
 
 Add `?version=draft` to any `/courses/...` page to read the course's draft
 instead. Pages beneath a draft keep it in their links, and every draft page is
@@ -46,11 +45,16 @@ Decided on the server for each request:
 
 Older published versions are never shown.
 
-- **Teacher notes** are stripped in the server load: a reader who may not see
-  them gets `null` in their place, so they never reach the browser. Whether a
-  teacher may see them comes from training-tools (below), asked only when the
-  page has notes to decide on, at most once per request. If it throws or takes
-  longer than 1.5 seconds, no notes are shown and the page renders anyway.
+- **Teacher notes** and the rest of a lesson plan's teacher-only material (a
+  task's teacher notes, teacher-only resources and every resource's note, an
+  outline item's teacher note and its picks of teacher-only resources, and a
+  scenario's teacher position, description, events and ATCTrainer id) are
+  stripped in the server load, by `lessonPlanForReader` in
+  `src/lib/server/reader.ts`: a reader who may not see them gets `null` in their
+  place, and no teacher-only resources, so they never reach the browser. Whether
+  a teacher may see them comes from training-tools (below), asked only when the
+  lesson plan has some to decide on, at most once per request. If it throws or
+  takes longer than 1.5 seconds, none is shown and the page renders anyway.
 - **Drafts** are fetched only for readers who may see them. Who may is decided
   from the CMS's course list (which carries each course's authors) before the
   draft is asked for. Anyone else gets a 404, as if there were no draft.
@@ -179,10 +183,6 @@ because load tests pin them. No test imports that file:
 
 - `/courses/P-CASES/lesson-plans/lp-preview-rich`: a lesson plan whose body has
   headings, lists, a link and an image.
-- `/courses/P-CASES/scenarios/scn-tower-day`: a scenario with no practical tasks.
-- `/competencies?edition=fw-preview-empty`: an edition with no competencies.
-- `/competencies?edition=fw-preview-deep`: competencies nested three deep, the
-  deepest with a multi-line lead and rubric.
 
 `P-CASES` is not on the course list (a load test pins the list); open it by
 address. There is no preview state with no courses at all: it would need a

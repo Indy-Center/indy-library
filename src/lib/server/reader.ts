@@ -4,13 +4,16 @@ import { CmsUnavailableError } from '$lib/server/cms';
 import { isTrainingStaff } from '$lib/permissions';
 import type { ShownPosition } from '$lib/positions';
 import type {
-	CataloguePosition,
+	Catalogue,
 	CourseSummary,
 	CourseVersionDocument,
 	LessonPlan,
+	LessonPlanResource,
+	LessonPlanTask,
+	OutlineItem,
+	PublicPosition,
 	Scenario,
-	ScenarioPosition,
-	TaskRef
+	ScenarioEvent
 } from '$lib/server/cms/types';
 
 /**
@@ -104,9 +107,96 @@ export function teacherNotes(notes: string, shown: boolean): string | null {
 	return shown && notes.trim() ? notes : null;
 }
 
-/** Whether any of these items carries teacher notes, so there is something to decide. */
-export function hasTeacherNotes(items: { teacherNotes: string }[]): boolean {
-	return items.some((item) => item.teacherNotes.trim() !== '');
+/** An outline item as a page may be sent it. */
+export type SentOutlineItem = Omit<OutlineItem, 'teacherNote' | 'items'> & {
+	teacherNote: string | null;
+	items: SentOutlineItem[];
+};
+
+/** A lesson plan as a page may be sent it: teacher-only material is null, or left out. */
+export type SentLessonPlan = Omit<LessonPlan, 'tasks' | 'resources' | 'outline' | 'scenarios'> & {
+	tasks: (Omit<LessonPlanTask, 'teacherNotes'> & { teacherNotes: string | null })[];
+	resources: (Omit<LessonPlanResource, 'note'> & { note: string | null })[];
+	outline: SentOutlineItem[];
+	scenarios: (Omit<Scenario, 'teacherPosition' | 'description' | 'events' | 'atctrainer'> & {
+		teacherPosition: string | null;
+		description: string | null;
+		events: ScenarioEvent[] | null;
+		atctrainer: string | null;
+	})[];
+};
+
+/**
+ * Whether the lesson plan holds any teacher-only material (decision 0076), so there is
+ * something to decide. Every teacher-only field is checked here; add new ones here too.
+ */
+function hasTeacherOnly(lessonPlan: LessonPlan): boolean {
+	const set = (text: string | null) => (text ?? '').trim() !== '';
+	// A pick of a teacher-only resource counts through the resource itself.
+	const noted = (items: OutlineItem[]): boolean =>
+		items.some((item) => set(item.teacherNote) || noted(item.items));
+	return (
+		lessonPlan.tasks.some((task) => set(task.teacherNotes)) ||
+		lessonPlan.resources.some((resource) => resource.teacherOnly || set(resource.note)) ||
+		noted(lessonPlan.outline) ||
+		lessonPlan.scenarios.some(
+			(scenario) =>
+				set(scenario.teacherPosition) ||
+				set(scenario.description) ||
+				scenario.events.length > 0 ||
+				set(scenario.atctrainer)
+		)
+	);
+}
+
+/**
+ * A lesson plan as the page may send it to this reader, and whether it carries teacher-only
+ * material. Teacher-only material (decisions 0017, 0076) is a task's teacher notes, a
+ * teacher-only resource and every resource's note, an outline item's teacher note and its picks
+ * of teacher-only resources, and a scenario's teacher position, description, events and
+ * ATCTrainer id. A reader who may not see it gets no teacher-only resources (nor their ids on an
+ * outline item) and null for the rest, so it never reaches the browser. Lesson plans are only
+ * ever sent through this.
+ *
+ * training-tools is asked only when the lesson plan has some to decide on.
+ */
+export async function lessonPlanForReader(
+	locals: App.Locals,
+	courseCode: string,
+	lessonPlan: LessonPlan
+): Promise<{ lessonPlan: SentLessonPlan; showsTeacherOnly: boolean }> {
+	const shown = hasTeacherOnly(lessonPlan) && (await maySeeTeacherNotes(locals, courseCode));
+	const heldBack = new Set(
+		shown ? [] : lessonPlan.resources.filter((r) => r.teacherOnly).map((r) => r.id)
+	);
+	const outlineFor = (items: OutlineItem[]): SentOutlineItem[] =>
+		items.map((item) => ({
+			...item,
+			teacherNote: teacherNotes(item.teacherNote, shown),
+			resources: item.resources.filter((id) => !heldBack.has(id)),
+			items: outlineFor(item.items)
+		}));
+	return {
+		showsTeacherOnly: shown,
+		lessonPlan: {
+			...lessonPlan,
+			tasks: lessonPlan.tasks.map((task) => ({
+				...task,
+				teacherNotes: teacherNotes(task.teacherNotes, shown)
+			})),
+			resources: lessonPlan.resources
+				.filter((resource) => shown || !resource.teacherOnly)
+				.map((resource) => ({ ...resource, note: teacherNotes(resource.note, shown) })),
+			outline: outlineFor(lessonPlan.outline),
+			scenarios: lessonPlan.scenarios.map((scenario) => ({
+				...scenario,
+				teacherPosition: shown ? scenario.teacherPosition : null,
+				description: teacherNotes(scenario.description, shown),
+				events: shown ? scenario.events : null,
+				atctrainer: shown ? scenario.atctrainer : null
+			}))
+		}
+	};
 }
 
 /** What every course page says about the version it shows. */
@@ -127,61 +217,50 @@ export function findLessonPlan(
 }
 
 /**
- * A scenario the version offers, with the lesson plans that offer it, or a 404. A scenario
- * belongs to its course, but the version only carries those its lesson plans offer, so one no
- * lesson plan of this version offers is not shown.
+ * The catalogue's positions, for Centerline's `Position` to look scenario positions up in
+ * (decision 0060). When the CMS cannot be read and no copy is kept, there are none, as
+ * Centerline's positions lookup asks: every position is then shown by its id, and the page
+ * still renders.
  */
-export function findScenario(
-	doc: CourseVersionDocument,
-	id: string
-): { scenario: Scenario; offeredBy: LessonPlan[] } {
-	const offeredBy = doc.modules
-		.flatMap((module) => module.lessonPlans)
-		.filter((lp) => lp.scenarios.some((s) => s.id === id));
-	const scenario = offeredBy[0]?.scenarios.find((s) => s.id === id);
-	if (!scenario) error(404, 'This course offers no such scenario.');
-	return { scenario, offeredBy };
-}
-
-const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
-
-/** A scenario's difficulty as the page shows it: Easy, Medium, Hard, or nothing. */
-export function difficultyLabel(difficulty: Scenario['difficulty']): string {
-	return difficulty ? DIFFICULTIES[difficulty] : '';
+export async function cataloguePositions(locals: App.Locals): Promise<PublicPosition[]> {
+	return (await catalogueOrEmpty(locals)).positions;
 }
 
 /**
- * The catalogue's positions, for Centerline's `Position` to look scenario positions up in
- * (decision 0060). When the CMS cannot be read and no copy is kept, there are none, as
- * Centerline's positions lookup asks: every position then shows its callsign alone, and the
- * page still renders.
+ * The catalogue, for a page that can do without it: when the CMS cannot be read and no copy is
+ * kept, an empty one, so the page still renders (positions by their ids, no citations, areas by
+ * their numbers). The same read as the layout's positions: the CMS client reads it once a request.
  */
-export async function cataloguePositions(locals: App.Locals): Promise<CataloguePosition[]> {
+export async function catalogueOrEmpty(locals: App.Locals): Promise<Catalogue> {
 	try {
-		return (await locals.cms.catalogue()).positions;
+		return await locals.cms.catalogue();
 	} catch (err) {
 		if (err instanceof CmsUnavailableError) {
-			console.error('[indy-library] no positions:', err);
-			return [];
+			console.error('[indy-library] no catalogue:', err);
+			return {
+				frameworks: [],
+				competencies: [],
+				sources: [],
+				credentials: [],
+				positions: [],
+				tasks: []
+			};
 		}
 		throw err;
 	}
 }
 
 /**
- * Makes the function that turns a scenario's position into what the page shows, marked retired
- * from the catalogue's positions.
+ * Makes the function that turns a scenario's position, a vNAS id, into what the page shows: the
+ * callsign and whether it is retired, from the catalogue's positions. An id the catalogue lacks
+ * (the two documents are kept apart, so it can happen) is shown by its id, not retired.
  */
 export async function makeShownPosition(
 	locals: App.Locals
-): Promise<(position: ScenarioPosition) => ShownPosition> {
-	const retired = new Set(
-		(await cataloguePositions(locals)).filter((p) => p.retired).map((p) => p.id)
-	);
-	return ({ id, callsign }) => ({ id, callsign, retired: retired.has(id) });
-}
-
-/** A task as a link to its page shows it. */
-export function taskRef(task: TaskRef): TaskRef {
-	return { id: task.id, number: task.number, name: task.name };
+): Promise<(positionId: string) => ShownPosition> {
+	const byId = new Map((await cataloguePositions(locals)).map((p) => [p.id, p]));
+	return (id) => {
+		const position = byId.get(id);
+		return { id, callsign: position?.callsign ?? id, retired: position?.retired ?? false };
+	};
 }

@@ -1,4 +1,5 @@
 import { courseSummary, courseVersion, fromCms, maySeeDraft, versionOf } from '$lib/server/reader';
+import { lessonPlanTasks } from './lesson-plans/[id]/tasks';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -9,7 +10,8 @@ export const load = (async ({ locals, params, url }) => {
 	const doc = await courseVersion(locals, params.code, url);
 	const isDraft = doc.version.status === 'draft';
 	const summary = await courseSummary(locals, params.code);
-	const { credentials } = await fromCms(() => locals.cms.catalogue());
+	const catalogue = await fromCms(() => locals.cms.catalogue());
+	const { credentials } = catalogue;
 
 	// A code the catalogue lacks keeps its bare code: name and kind are null.
 	const credential = (code: string) => {
@@ -66,7 +68,11 @@ export const load = (async ({ locals, params, url }) => {
 				title: lp.title,
 				description: lp.description,
 				time: lp.time,
-				isExam: lp.isExam
+				isExam: lp.isExam,
+				// The lesson plan page's own count: headings and top-level rows are not counted, and a
+				// retired scenario is.
+				taskCount: lessonPlanTasks(lp.tasks, catalogue).count,
+				scenarioCount: lp.scenarios.length
 			}))
 		}))
 	};
