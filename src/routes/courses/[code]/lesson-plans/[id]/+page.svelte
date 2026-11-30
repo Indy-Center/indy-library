@@ -30,7 +30,7 @@
 	let lp = $derived(data.lessonPlan);
 	let tasks = $derived(data.tasks);
 	let crumbs = $derived([
-		{ href: '/', label: 'Courses' },
+		{ href: '/courses', label: 'Courses' },
 		{ href: `/courses/${data.course.code}${q}`, label: data.course.code },
 		{
 			href: `/courses/${data.course.code}/lesson-plans/${lp.id}${q}`,

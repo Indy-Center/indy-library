@@ -1,11 +1,9 @@
 /**
  * Cloudflare Worker config for library.flyindycenter.com.
  *
- * Load-bearing for sign-in, as in training-tools:
- *   - `routes` keeps us on a *.flyindycenter.com subdomain, the only place the
- *     browser sends identity's `fic_session` cookie.
- *   - `services.IDENTITY` is the RPC binding to the identity Worker. It is not
- *     internet-reachable, needs no secret, and only resolves on this account.
+ * Load-bearing for sign-in, through identity's OAuth flow: `routes` keeps us on
+ * a *.flyindycenter.com subdomain, where identity lets an app sign in without
+ * being registered. `IDENTITY_CLIENT_ID` is then only a label, with no secret.
  *
  * `services.TRAINING` is training-tools' `Teaching` entrypoint. Its one method,
  * `coursesTaught(cid)`, says which courses a reader may teach, which decides
@@ -32,12 +30,10 @@
 		"enabled": true
 	},
 	"vars": {
-		"PUBLIC_IDENTITY_URL": "https://auth.flyindycenter.com",
+		"PUBLIC_IDENTITY_URL": "https://id.flyindycenter.com",
+		"IDENTITY_CLIENT_ID": "indy-library",
 		"CMS_URL": "https://cms.flyindycenter.com"
 	},
 	"routes": [{ "pattern": "library.flyindycenter.com", "custom_domain": true }],
-	"services": [
-		{ "binding": "IDENTITY", "service": "identity" },
-		{ "binding": "TRAINING", "service": "training-tools", "entrypoint": "Teaching" }
-	]
+	"services": [{ "binding": "TRAINING", "service": "training-tools", "entrypoint": "Teaching" }]
 }

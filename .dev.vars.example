@@ -1,10 +1,11 @@
 # Copy to .dev.vars for local development.
 #
-# Wrangler loads .dev.vars over the `vars` block in wrangler.jsonc. Bindings
-# (IDENTITY, TRAINING) are not env vars; they live in wrangler.jsonc.
+# Wrangler loads .dev.vars over the `vars` block in wrangler.jsonc. The TRAINING
+# binding is not an env var; it lives in wrangler.jsonc.
 # See README.md "Local development".
 
-# A locally-running identity, started with COOKIE_DOMAIN=localhost.
+# A locally-running identity. It lets any client id sign in to localhost, so
+# IDENTITY_CLIENT_ID stays as wrangler.jsonc has it.
 PUBLIC_IDENTITY_URL=http://localhost:8787
 
 # A locally-running CMS (the payload repo's dev server), or leave the

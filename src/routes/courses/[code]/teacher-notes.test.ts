@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionContext } from '@indy-center/identity';
+import type { Session } from '$lib/server/identity';
 import { AUTHOR_CID } from '$lib/testing/fixtures';
 import { fakeTraining, library, run } from '$lib/testing/library';
 import { session } from '$lib/testing/readers';
@@ -25,11 +25,7 @@ const roster = { '1000005': ['S-GC'], '1000006': ['A-LC'] };
 type Training = ReturnType<typeof fakeTraining>;
 type LessonPlanData = Awaited<ReturnType<typeof lessonPlan>>;
 
-function lessonPlan(
-	reader: SessionContext,
-	training: Training = fakeTraining(roster),
-	id = 'lp-taxi'
-) {
+function lessonPlan(reader: Session, training: Training = fakeTraining(roster), id = 'lp-taxi') {
 	const code = id === 'lp-runway' ? 'A-LC' : 'S-GC';
 	const lib = library({ training });
 	return run(

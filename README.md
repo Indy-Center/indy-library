@@ -17,11 +17,12 @@ system (see Centerline below).
 
 ## Pages
 
-Every page needs a session; there are no public pages.
+Every page but the welcome page (`/`) needs a session.
 
 | Route                               | Shows                                                                                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                 | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
+| `/`                                 | A welcome: by name with a card for each section when signed in, else a button to sign in. Nothing from the CMS is sent to a visitor who is not signed in                                                              |
+| `/courses`                          | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
 | `/courses/{code}`                   | The current edition: its facts (enrolment, Academy exam, length, consolidation, rating exam, credential earned, Moodle), modules in order with their lesson plans (task and scenario counts), the completion standard |
 | `/courses/{code}/lesson-plans/{id}` | Code, time, exam flag, minimum grade, body, lesson outline, resources, tasks grouped by the top of the task tree (every level folds), scenarios (each folds; teachers see their events and setup), previous and next  |
 
@@ -63,14 +64,32 @@ Older published versions are never shown.
 
 ## Signing in
 
-Exactly as training-tools does it. Identity's `fic_session` cookie is set on
-`.flyindycenter.com`; `handle` in `src/hooks.server.ts` reads it and calls
-`IDENTITY.getSessionContext(token)` over the service binding. Identity is not an
-OAuth provider, and there is no HTTP fallback: off this Cloudflare account or
-off `*.flyindycenter.com`, sign-in cannot work.
+Through the OAuth flow of [identity](https://id.flyindycenter.com/docs)
+(`src/lib/server/identity.ts`). The library is an unregistered first-party
+client: identity lets any app on `*.flyindycenter.com` or localhost sign in, so
+its client id, `indy-library`, is a label and there is no secret.
 
-A reader with no session is redirected to identity's `/login` with the absolute
-URL they asked for (`event.url.href`), and comes back to it. The gate is in
+| Route             | Does                                                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`          | Keeps `?return_url=` for 10 minutes in a cookie named by a new `state`, one per sign-in, and redirects to identity's `/oauth/authorize`                                       |
+| `/login/callback` | Checks `state` (a 400 if it does not match), exchanges the code at `/oauth/token`, keeps the access token in the `library_token` cookie, and returns the reader to their page |
+| `/logout`         | Clears `library_token` and redirects to identity's `/logout`, which ends the reader's sessions in every app, then returns them to the library's welcome page                  |
+
+`library_token` is HttpOnly, Secure, SameSite=Lax and sent only to the library's
+own host. A return URL on any other host is replaced by the home page.
+
+`handle` in `src/hooks.server.ts` asks identity's `/oauth/userinfo` who the
+token belongs to on every request, and keeps nothing past it, so a sign-out, a
+ban or a role change counts at once. `locals.session` is the library's own
+`Session`: CID, name, roles and the two ratings. With no token, or one identity
+refuses (a 401, which clears the cookie), the reader is redirected to `/login`
+with the absolute URL they asked for, and comes back to it. When identity fails
+or takes over 5 seconds the reader is signed out for that request only: the
+cookie stays. The welcome page is the exception: it asks a reader with no session
+to sign in instead of redirecting them.
+
+`/login`, `/login/callback` and `/logout` read no session, so signing out clears
+the cookie even while identity is down. The gate is in
 `handle`, never in a layout load, which would stop protecting pages on client
 navigation.
 
@@ -128,9 +147,9 @@ All in `wrangler.jsonc`:
 
 | Name                  | Kind            | What                                                                                         |
 | --------------------- | --------------- | -------------------------------------------------------------------------------------------- |
-| `IDENTITY`            | Service binding | The `identity` Worker: sessions and roles                                                    |
 | `TRAINING`            | Service binding | `training-tools`, entrypoint `Teaching`: `coursesTaught(cid)`, the courses a CID may teach   |
-| `PUBLIC_IDENTITY_URL` | Var             | `https://auth.flyindycenter.com`, for the login and logout links                             |
+| `PUBLIC_IDENTITY_URL` | Var             | `https://id.flyindycenter.com`: signing in and out, and who is signed in                     |
+| `IDENTITY_CLIENT_ID`  | Var             | `indy-library`, the library's client id at identity                                          |
 | `CMS_URL`             | Var             | `https://cms.flyindycenter.com`                                                              |
 | `LIBRARY_API_TOKEN`   | **Secret**      | The CMS's server credential for the documents above. `wrangler secret put LIBRARY_API_TOKEN` |
 
@@ -141,7 +160,8 @@ kept are served.
 ## Local development
 
 Requires Node 22 or later and pnpm. For sign-in, run identity alongside on port
-8787 with `COOKIE_DOMAIN=localhost`, as training-tools' README describes.
+8787, as its README describes; it needs VATSIM Connect sandbox credentials. Open
+the library at `localhost`, where its cookies need not be Secure.
 
 ```bash
 pnpm install
@@ -149,11 +169,11 @@ cp .dev.vars.example .dev.vars   # identity on localhost:8787, CMS_URL and the t
 pnpm dev                         # http://localhost:5173
 ```
 
-`vite dev` joins Wrangler's dev registry, so `IDENTITY` resolves against a local
-identity and `TRAINING` against a local training-tools (`pnpm preview` there)
-when they are running. Without identity every page redirects to sign-in;
-without training-tools only Training Admin and leads see teacher notes. When
-there is no Cache API in dev, copies are kept in memory instead.
+`vite dev` joins Wrangler's dev registry, so `TRAINING` resolves against a local
+training-tools (`pnpm preview` there) when it is running. Without identity every
+page redirects to sign-in; without training-tools only Training Admin and leads
+see teacher notes. When there is no Cache API in dev, copies are kept in memory
+instead.
 
 `.dev.vars` is read at startup only; restart after editing it.
 
@@ -213,8 +233,9 @@ again and, if they pass, deploys the Worker
 
 Tests run each page's server load (and `handle`, for the redirect) with a
 session or none, a fake CMS serving fixtures shaped exactly like the contract
-(`src/lib/testing/fixtures.ts`), and a fake training-tools. They assert what
-each kind of reader is sent. The fixtures' content is made up: this repository
+(`src/lib/testing/fixtures.ts`), a fake training-tools, and identity faked over
+`fetch` (`src/lib/testing/identity.ts`). They assert what each kind of reader is
+sent. The fixtures' content is made up: this repository
 is public, so never put real courseware or VATUSA's wording in a test.
 
 ## Not yet set up

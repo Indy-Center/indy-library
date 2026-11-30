@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionContext } from '@indy-center/identity';
 import type { OutlineItem } from '$lib/server/cms/types';
+import type { Session } from '$lib/server/identity';
 import { alcCurrent, sgcCurrent } from '$lib/testing/fixtures';
 import { fakeTraining, library } from '$lib/testing/library';
 import { session } from '$lib/testing/readers';
@@ -21,11 +21,7 @@ const roster = { '1000005': ['S-GC'], '1000006': ['A-LC'] };
 
 const [taxiBasics, groundReview] = sgcCurrent.modules[0].lessonPlans;
 
-function forReader(
-	reader: SessionContext,
-	training = fakeTraining(roster),
-	lessonPlan = taxiBasics
-) {
+function forReader(reader: Session, training = fakeTraining(roster), lessonPlan = taxiBasics) {
 	const { locals } = library({ training }).event(reader, '/');
 	return lessonPlanForReader(locals as App.Locals, 'S-GC', lessonPlan);
 }

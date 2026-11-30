@@ -10,8 +10,8 @@
 		setTimeZone,
 		type FooterColumn
 	} from '@indy-center/centerline-svelte';
-	import { loginUrl, logoutUrl } from '$lib/identity-links';
 	import { SECTIONS } from '$lib/nav';
+	import { LOGOUT_HREF, loginHref } from '$lib/sign-in-links';
 
 	let { children, data } = $props();
 
@@ -34,20 +34,7 @@
 		}
 	];
 
-	const isUnder = (path: string, section: string) =>
-		path === section || path.startsWith(`${section}/`);
-
-	// The nav marks the link a path is under, and "/" only on itself; a course's pages and the
-	// tasks they teach belong to Courses, so they are marked as "/".
-	let current = $derived(
-		isUnder(page.url.pathname, '/courses') || isUnder(page.url.pathname, '/tasks')
-			? '/'
-			: page.url.pathname
-	);
-
-	// Absolute URL: identity rejects bare paths, and page.url.href is right during SSR.
-	let signInHref = $derived(loginUrl(data.identityUrl, page.url.href));
-	let signOutHref = $derived(logoutUrl(data.identityUrl, page.url.href));
+	let signInHref = $derived(loginHref(page.url.href));
 </script>
 
 <svelte:head>
@@ -55,7 +42,14 @@
 </svelte:head>
 
 <div class="flex min-h-screen flex-col">
-	<Header {app} nav={SECTIONS} {current} member={data.member} {signInHref} {signOutHref} />
+	<Header
+		{app}
+		nav={SECTIONS}
+		current={page.url.pathname}
+		member={data.member}
+		{signInHref}
+		signOutHref={LOGOUT_HREF}
+	/>
 	<main id="main" class="flex-1">
 		<div class="mx-auto max-w-6xl px-4 py-8">
 			{@render children?.()}

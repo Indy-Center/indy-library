@@ -16,10 +16,10 @@ const SGC_FACTS = [
 	'2 lesson plans'
 ];
 
-describe('/ (course list)', () => {
+describe('/courses (course list)', () => {
 	it('lists every course with a current version by its code, with its facts', async () => {
 		const lib = library();
-		const data = await run(load, lib.event(student, '/'));
+		const data = await run(load, lib.event(student, '/courses'));
 
 		// The CMS lists S-GC first.
 		expect(data.courses).toEqual([
@@ -44,14 +44,14 @@ describe('/ (course list)', () => {
 				{ ...alcCurrent.modules[0], id: 'mod-two', lessonPlans: [lessonPlans[1], lessonPlans[0]] }
 			]
 		};
-		const data = await run(load, lib.event(student, '/'));
+		const data = await run(load, lib.event(student, '/courses'));
 
 		const sgc = data.courses.find((c) => c.code === 'S-GC');
 		expect(sgc?.facts.at(-1)).toBe('3 lesson plans');
 	});
 
 	it('leaves out a part the document has no value for', async () => {
-		const data = await run(load, library().event(student, '/'));
+		const data = await run(load, library().event(student, '/courses'));
 
 		const alc = data.courses.find((c) => c.code === 'A-LC');
 		expect(alc?.facts).toEqual(['1 lesson plan']);
@@ -63,14 +63,14 @@ describe('/ (course list)', () => {
 			...sgcCurrent,
 			course: { ...sgcCurrent.course, ratingExam: null }
 		};
-		const data = await run(load, lib.event(student, '/'));
+		const data = await run(load, lib.event(student, '/courses'));
 
 		expect(data.courses.find((c) => c.code === 'S-GC')?.facts).toContain('Earns S-GC');
 	});
 
 	it('does not list a course with no current version, and fetches no draft for a student', async () => {
 		const lib = library();
-		const data = await run(load, lib.event(student, '/'));
+		const data = await run(load, lib.event(student, '/courses'));
 
 		expect(data.courses.map((c) => c.code)).not.toContain('X-NEW');
 		expect(lib.cms.requests.filter((r) => r.endsWith('/draft'))).toEqual([]);
@@ -78,14 +78,14 @@ describe('/ (course list)', () => {
 
 	it('sends the CMS the library credential', async () => {
 		const lib = library();
-		await run(load, lib.event(student, '/'));
+		await run(load, lib.event(student, '/courses'));
 
 		expect(lib.cms.authorizations.length).toBeGreaterThan(0);
 		expect(new Set(lib.cms.authorizations)).toEqual(new Set(['Bearer test-token']));
 	});
 
 	it("shows a course's authors its drafts, including a course with only a draft", async () => {
-		const data = await run(load, library().event(author, '/'));
+		const data = await run(load, library().event(author, '/courses'));
 
 		expect(data.courses).toEqual([
 			{
@@ -109,7 +109,7 @@ describe('/ (course list)', () => {
 
 	it('shows the Training Admin and lead instructors every draft', async () => {
 		for (const reader of [admin, lead]) {
-			const data = await run(load, library().event(reader, '/'));
+			const data = await run(load, library().event(reader, '/courses'));
 			expect(data.courses.map((c) => [c.code, c.draft])).toEqual([
 				['A-LC', null],
 				['S-GC', 2],
@@ -120,7 +120,7 @@ describe('/ (course list)', () => {
 
 	it("takes a course's facts from its current version when it also has a draft", async () => {
 		const lib = library();
-		const data = await run(load, lib.event(author, '/'));
+		const data = await run(load, lib.event(author, '/courses'));
 
 		// The draft has three lesson plans; the current version has two.
 		expect(data.courses.find((c) => c.code === 'S-GC')?.facts).toContain('2 lesson plans');
@@ -131,11 +131,11 @@ describe('/ (course list)', () => {
 		const lib = library();
 		lib.cms.down();
 
-		await expect(run(load, lib.event(student, '/'))).rejects.toMatchObject({ status: 503 });
+		await expect(run(load, lib.event(student, '/courses'))).rejects.toMatchObject({ status: 503 });
 	});
 
 	it('sends no teacher-only material', async () => {
-		const data = await run(load, library().event(admin, '/'));
+		const data = await run(load, library().event(admin, '/courses'));
 
 		expect(JSON.stringify(data)).not.toContain('SECRET');
 	});
