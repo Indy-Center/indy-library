@@ -17,19 +17,20 @@ const SGC_FACTS = [
 ];
 
 describe('/ (course list)', () => {
-	it('lists every course with a current version, with its facts', async () => {
+	it('lists every course with a current version by its code, with its facts', async () => {
 		const lib = library();
 		const data = await run(load, lib.event(student, '/'));
 
+		// The CMS lists S-GC first.
 		expect(data.courses).toEqual([
-			{ code: 'S-GC', title: 'Ground Control', hasCurrent: true, draft: null, facts: SGC_FACTS },
 			{
 				code: 'A-LC',
 				title: 'Local Control',
 				hasCurrent: true,
 				draft: null,
 				facts: ['1 lesson plan']
-			}
+			},
+			{ code: 'S-GC', title: 'Ground Control', hasCurrent: true, draft: null, facts: SGC_FACTS }
 		]);
 	});
 
@@ -45,7 +46,8 @@ describe('/ (course list)', () => {
 		};
 		const data = await run(load, lib.event(student, '/'));
 
-		expect(data.courses[0].facts.at(-1)).toBe('3 lesson plans');
+		const sgc = data.courses.find((c) => c.code === 'S-GC');
+		expect(sgc?.facts.at(-1)).toBe('3 lesson plans');
 	});
 
 	it('leaves out a part the document has no value for', async () => {
@@ -63,7 +65,7 @@ describe('/ (course list)', () => {
 		};
 		const data = await run(load, lib.event(student, '/'));
 
-		expect(data.courses[0].facts).toContain('Earns S-GC');
+		expect(data.courses.find((c) => c.code === 'S-GC')?.facts).toContain('Earns S-GC');
 	});
 
 	it('does not list a course with no current version, and fetches no draft for a student', async () => {
@@ -86,7 +88,6 @@ describe('/ (course list)', () => {
 		const data = await run(load, library().event(author, '/'));
 
 		expect(data.courses).toEqual([
-			{ code: 'S-GC', title: 'Ground Control', hasCurrent: true, draft: 2, facts: SGC_FACTS },
 			{
 				code: 'A-LC',
 				title: 'Local Control',
@@ -94,12 +95,14 @@ describe('/ (course list)', () => {
 				draft: null,
 				facts: ['1 lesson plan']
 			},
+			{ code: 'S-GC', title: 'Ground Control', hasCurrent: true, draft: 2, facts: SGC_FACTS },
+			// No lesson plans yet, so no count of them.
 			{
 				code: 'X-NEW',
 				title: 'Unreleased Course',
 				hasCurrent: false,
 				draft: 1,
-				facts: ['6 weeks', '0 lesson plans']
+				facts: ['6 weeks']
 			}
 		]);
 	});
@@ -108,8 +111,8 @@ describe('/ (course list)', () => {
 		for (const reader of [admin, lead]) {
 			const data = await run(load, library().event(reader, '/'));
 			expect(data.courses.map((c) => [c.code, c.draft])).toEqual([
-				['S-GC', 2],
 				['A-LC', null],
+				['S-GC', 2],
 				['X-NEW', 1]
 			]);
 		}
@@ -119,8 +122,8 @@ describe('/ (course list)', () => {
 		const lib = library();
 		const data = await run(load, lib.event(author, '/'));
 
-		// The draft has one lesson plan; the current version has two.
-		expect(data.courses[0].facts).toContain('2 lesson plans');
+		// The draft has three lesson plans; the current version has two.
+		expect(data.courses.find((c) => c.code === 'S-GC')?.facts).toContain('2 lesson plans');
 		expect(lib.cms.asked('/api/courseware/courses/S-GC/draft')).toBe(0);
 	});
 
