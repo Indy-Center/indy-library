@@ -20,7 +20,7 @@ declare global {
 
 	namespace App {
 		interface Locals {
-			/** Never null past `handle`, except on the sign-in routes: every page needs a session. */
+			/** Never null past `handle`, except on its public routes: every page needs a session. */
 			session: Session | null;
 			/** The courseware documents, read from the CMS and kept for a few minutes. */
 			cms: Cms;

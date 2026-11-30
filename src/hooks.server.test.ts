@@ -165,8 +165,24 @@ describe('handle', () => {
 		expect(after.event.locals.session?.roles).toEqual([]);
 	});
 
-	it.each(['/login', '/login/callback'])('lets a reader with no token reach %s', async (route) => {
-		const { event } = requestTo(`https://library.flyindycenter.com${route}`, { route });
+	it.each(['/login', '/login/callback', '/logout'])(
+		'lets a reader with no token reach %s',
+		async (route) => {
+			const { event } = requestTo(`https://library.flyindycenter.com${route}`, { route });
+			const resolve = ok();
+
+			await handle({ event, resolve });
+
+			expect(resolve).toHaveBeenCalled();
+		}
+	);
+
+	it('lets a reader sign out while identity is down', async () => {
+		const { event } = requestTo('https://library.flyindycenter.com/logout', {
+			route: '/logout',
+			cookies: signedIn,
+			identity: { userinfo: 'down' }
+		});
 		const resolve = ok();
 
 		await handle({ event, resolve });

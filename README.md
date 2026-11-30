@@ -86,8 +86,9 @@ with the absolute URL they asked for, and comes back to it. When identity fails
 or takes over 5 seconds the reader is signed out for that request only: the
 cookie stays.
 
-Only `/login` and `/login/callback` are reachable without a session. The gate is
-in `handle`, never in a layout load, which would stop protecting pages on client
+Only `/login`, `/login/callback` and `/logout` are reachable without a session,
+so signing out clears the cookie even while identity is down. The gate is in
+`handle`, never in a layout load, which would stop protecting pages on client
 navigation.
 
 ## Reading the CMS

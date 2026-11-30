@@ -7,7 +7,7 @@ import { cacheApiStore, createCms, memoryStore, type Cms } from '$lib/server/cms
 import { createTeaching } from '$lib/server/teaching';
 
 /** The only routes reachable without a session. */
-const SIGN_IN_ROUTES = ['/login', '/login/callback'];
+const PUBLIC_ROUTES = ['/login', '/login/callback', '/logout'];
 
 /**
  * Loads the session once per request, then gates. Every page needs a session: a reader with none
@@ -27,9 +27,9 @@ const libraryHandle: Handle = async ({ event, resolve }) => {
 		return resolve(event);
 	}
 
-	// Signing in has no session to load, and neither route reads anything from `locals`.
+	// None of these reads anything from `locals`, and signing out must work while identity is down.
 	event.locals.session = null;
-	if (SIGN_IN_ROUTES.includes(event.route.id ?? '')) return resolve(event);
+	if (PUBLIC_ROUTES.includes(event.route.id ?? '')) return resolve(event);
 
 	event.locals.session = await getSession(event);
 
