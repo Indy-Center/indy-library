@@ -4,9 +4,12 @@ import {
 	findLessonPlan,
 	lessonPlanForReader,
 	makeShownPosition,
-	versionOf
+	versionOf,
+	type SentLessonPlan,
+	type SentOutlineItem
 } from '$lib/server/reader';
 import type { GradePoint } from '$lib/server/cms/types';
+import type { ShownOutlineItem } from '$lib/outline';
 import { lessonPlanTasks } from './tasks';
 import type { PageServerLoad } from './$types';
 
@@ -14,6 +17,26 @@ import type { PageServerLoad } from './$types';
 function gradeName(point: GradePoint): string {
 	const name = point.description.split(':')[0].trim();
 	return name ? `${point.label} (${name})` : point.label;
+}
+
+/** The outline with each item's picks as the resources they name; one naming none is skipped. */
+function shownOutline(
+	items: SentOutlineItem[],
+	resources: SentLessonPlan['resources']
+): ShownOutlineItem[] {
+	return items.map((item) => ({
+		id: item.id,
+		title: item.title,
+		body: item.body,
+		teacherNote: item.teacherNote,
+		resources: item.resources.flatMap((id) => {
+			const found = resources.find((r) => r.id === id);
+			return found
+				? [{ id, title: found.title, url: found.url, teacherOnly: found.teacherOnly }]
+				: [];
+		}),
+		items: shownOutline(item.items, resources)
+	}));
 }
 
 /**
@@ -57,6 +80,7 @@ export const load = (async ({ locals, params, url }) => {
 			minimum: lessonPlan.minimum ? gradeName(lessonPlan.minimum) : null
 		},
 		showsTeacherNotes: showsTeacherOnly,
+		outline: shownOutline(lessonPlan.outline, lessonPlan.resources),
 		resources: lessonPlan.resources.map((r) => ({
 			id: r.id,
 			title: r.title,

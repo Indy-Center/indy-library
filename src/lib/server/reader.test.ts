@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionContext } from '@indy-center/identity';
+import type { OutlineItem } from '$lib/server/cms/types';
 import { alcCurrent, sgcCurrent } from '$lib/testing/fixtures';
 import { fakeTraining, library } from '$lib/testing/library';
 import { session } from '$lib/testing/readers';
@@ -144,6 +145,51 @@ describe('lessonPlanForReader', () => {
 		expect(showsTeacherOnly).toBe(false);
 		expect(lessonPlan.resources.map((r) => r.id)).toEqual(['res-review']);
 		expect(training.asked).toEqual([]);
+	});
+
+	describe('the outline', () => {
+		const item = (id: string, teacherNote = '', items: OutlineItem[] = []): OutlineItem => ({
+			id,
+			title: id,
+			body: '',
+			teacherNote,
+			resources: [],
+			items
+		});
+
+		it('asks about a lesson plan whose only teacher-only material is a level-3 teacher note', async () => {
+			const outline = [item('one', '', [item('two', '', [item('three', 'SECRET-DEEP')])])];
+
+			const training = fakeTraining(roster);
+			const forTeacher = await forReader(teacher, training, { ...groundReview, outline });
+			expect(training.asked).toEqual(['1000005']);
+			expect(forTeacher.showsTeacherOnly).toBe(true);
+			expect(forTeacher.lessonPlan.outline[0].items[0].items[0].teacherNote).toBe('SECRET-DEEP');
+
+			const forStudent = await forReader(student, fakeTraining(roster), {
+				...groundReview,
+				outline
+			});
+			expect(JSON.stringify(forStudent)).not.toContain('SECRET');
+			expect(forStudent.lessonPlan.outline[0].items[0].items[0].id).toBe('three');
+		});
+
+		it('does not ask about one with nothing teacher-only in it', async () => {
+			const training = fakeTraining(roster);
+			const outline = [item('one', ' ', [item('two')])];
+			const { showsTeacherOnly } = await forReader(teacher, training, { ...groundReview, outline });
+
+			expect(showsTeacherOnly).toBe(false);
+			expect(training.asked).toEqual([]);
+		});
+
+		it('gives a teacher of the course its picks of teacher-only resources, and a student none', async () => {
+			const picks = (sent: Awaited<ReturnType<typeof forReader>>) =>
+				sent.lessonPlan.outline[1].items[0].resources;
+
+			expect(picks(await forReader(teacher))).toEqual(['res-answers']);
+			expect(picks(await forReader(student))).toEqual([]);
+		});
 	});
 
 	it('asks about a lesson plan whose only teacher-only material is a scenario', async () => {

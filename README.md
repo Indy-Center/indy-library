@@ -3,9 +3,9 @@
 Indy Center's courseware library, at
 [library.flyindycenter.com](https://library.flyindycenter.com). Anyone signed in
 through Indy Center's identity service reads the current version of every
-course: its modules, lesson plans, scenarios, and the tasks and competencies
-they teach. Teachers of a course also see its teacher notes, and a course's
-authors can read its draft before it is published.
+course: its modules and lesson plans, with each lesson plan's outline, resources,
+tasks and scenarios. Teachers of a course also see its teacher notes, and a
+course's authors can read its draft before it is published.
 
 The courseware is written by training staff in the CMS (Payload, at
 `cms.flyindycenter.com`). This app only reads it; nothing is written here, and
@@ -23,7 +23,7 @@ Every page needs a session; there are no public pages.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                 | A card for every course with a current edition (needs, earns, length, lesson plan count), plus drafts the reader may see                                                                                              |
 | `/courses/{code}`                   | The current edition: its facts (enrolment, Academy exam, length, consolidation, rating exam, credential earned, Moodle), modules in order with their lesson plans (task and scenario counts), the completion standard |
-| `/courses/{code}/lesson-plans/{id}` | Code, time, exam flag, minimum grade, body, resources, tasks grouped by the top of the task tree (every level folds), scenarios (each folds; teachers see their events and setup), previous and next                  |
+| `/courses/{code}/lesson-plans/{id}` | Code, time, exam flag, minimum grade, body, lesson outline, resources, tasks grouped by the top of the task tree (every level folds), scenarios (each folds; teachers see their events and setup), previous and next  |
 
 The old scenario URL, `/courses/{code}/scenarios/{id}`, redirects (308) to
 `/courses/{code}`, keeping `?version=draft`. Task and competency URLs are 404s.
@@ -46,7 +46,8 @@ Decided on the server for each request:
 Older published versions are never shown.
 
 - **Teacher notes** and the rest of a lesson plan's teacher-only material (a
-  task's teacher notes, teacher-only resources and every resource's note, and a
+  task's teacher notes, teacher-only resources and every resource's note, an
+  outline item's teacher note and its picks of teacher-only resources, and a
   scenario's teacher position, description, events and ATCTrainer id) are
   stripped in the server load, by `lessonPlanForReader` in
   `src/lib/server/reader.ts`: a reader who may not see them gets `null` in their

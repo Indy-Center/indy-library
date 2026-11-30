@@ -51,10 +51,23 @@ function taskNotes(data: LessonPlanData): [string, string | null][] {
 	]);
 }
 
+/** The outline's items at every level, in order: id, teacher note and the resources shown. */
+function outlineItems(items: LessonPlanData['outline']): [string, string | null, string[]][] {
+	return items.flatMap((item) => [
+		[item.id, item.teacherNote, item.resources.map((r) => r.id)] as [
+			string,
+			string | null,
+			string[]
+		],
+		...outlineItems(item.items)
+	]);
+}
+
 /** Every teacher-only part of the lesson plan's data, for the "all of it" checks. */
 function teacherOnly(data: LessonPlanData) {
 	const [quiet, evening] = data.scenarios;
 	return {
+		outline: outlineItems(data.outline),
 		taskNote: taskNotes(data).find(([number]) => number === '1.1')?.[1],
 		resources: data.resources.map((r) => [r.id, r.teacherOnly, r.note]),
 		quiet: {
@@ -68,6 +81,15 @@ function teacherOnly(data: LessonPlanData) {
 }
 
 const ALL_OF_IT = {
+	// Out-taxi's one pick names no resource row, so it has none.
+	outline: [
+		['out-intro', null, ['res-card', 'res-diagram']],
+		['out-taxi', 'SECRET-OUT-1: start on the whiteboard.', []],
+		['out-quiz', 'SECRET-OUT-2: give the answers only at the end.', ['res-answers']],
+		['out-quiz-review', 'SECRET-OUT-3: ask for the rule first.', ['res-guide', 'res-card']],
+		['out-practice', null, []],
+		['out-debrief', null, []]
+	],
 	taskNote: 'SECRET-LPT-1: ask what "hold short" means.',
 	resources: [
 		['res-diagram', false, 'SECRET-RES-NOTE: point out taxiway B first.'],
@@ -147,6 +169,30 @@ describe('teacher notes', () => {
 		expect(sent).not.toContain('SECRET');
 		expect(sent).not.toContain('SECRET-LPT-HEADING');
 		expect(sent).not.toContain('SECRET-LPT-TOP');
+	});
+
+	it('on the outline, and its picks of teacher-only resources, are held back at every level, and its items stay', async () => {
+		const readers = [student, otherTeacher, session(AUTHOR_CID)];
+		for (const reader of readers) {
+			const lp = await lessonPlan(reader);
+
+			expect(outlineItems(lp.outline)).toEqual([
+				['out-intro', null, ['res-card', 'res-diagram']],
+				['out-taxi', null, []],
+				['out-quiz', null, []],
+				['out-quiz-review', null, ['res-card']],
+				['out-practice', null, []],
+				['out-debrief', null, []]
+			]);
+			const sent = JSON.stringify(lp);
+			expect(sent).not.toContain('res-answers');
+			expect(sent).not.toContain('res-guide');
+		}
+		for (const failure of ['throws', 'hangs'] as const) {
+			const lp = await lessonPlan(teacher, fakeTraining(failure));
+			expect(outlineItems(lp.outline).every(([, note]) => note === null)).toBe(true);
+			expect(JSON.stringify(lp)).not.toContain('res-answers');
+		}
 	});
 
 	it('are not sent to a teacher of another course', async () => {

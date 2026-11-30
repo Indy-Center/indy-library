@@ -10,10 +10,10 @@ import type {
 	LessonPlan,
 	LessonPlanResource,
 	LessonPlanTask,
+	OutlineItem,
 	PublicPosition,
 	Scenario,
-	ScenarioEvent,
-	TaskRef
+	ScenarioEvent
 } from '$lib/server/cms/types';
 
 /**
@@ -107,10 +107,17 @@ export function teacherNotes(notes: string, shown: boolean): string | null {
 	return shown && notes.trim() ? notes : null;
 }
 
+/** An outline item as a page may be sent it. */
+export type SentOutlineItem = Omit<OutlineItem, 'teacherNote' | 'items'> & {
+	teacherNote: string | null;
+	items: SentOutlineItem[];
+};
+
 /** A lesson plan as a page may be sent it: teacher-only material is null, or left out. */
-export type SentLessonPlan = Omit<LessonPlan, 'tasks' | 'resources' | 'scenarios'> & {
+export type SentLessonPlan = Omit<LessonPlan, 'tasks' | 'resources' | 'outline' | 'scenarios'> & {
 	tasks: (Omit<LessonPlanTask, 'teacherNotes'> & { teacherNotes: string | null })[];
 	resources: (Omit<LessonPlanResource, 'note'> & { note: string | null })[];
+	outline: SentOutlineItem[];
 	scenarios: (Omit<Scenario, 'teacherPosition' | 'description' | 'events' | 'atctrainer'> & {
 		teacherPosition: string | null;
 		description: string | null;
@@ -125,9 +132,13 @@ export type SentLessonPlan = Omit<LessonPlan, 'tasks' | 'resources' | 'scenarios
  */
 function hasTeacherOnly(lessonPlan: LessonPlan): boolean {
 	const set = (text: string | null) => (text ?? '').trim() !== '';
+	// A pick of a teacher-only resource counts through the resource itself.
+	const noted = (items: OutlineItem[]): boolean =>
+		items.some((item) => set(item.teacherNote) || noted(item.items));
 	return (
 		lessonPlan.tasks.some((task) => set(task.teacherNotes)) ||
 		lessonPlan.resources.some((resource) => resource.teacherOnly || set(resource.note)) ||
+		noted(lessonPlan.outline) ||
 		lessonPlan.scenarios.some(
 			(scenario) =>
 				set(scenario.teacherPosition) ||
@@ -141,10 +152,11 @@ function hasTeacherOnly(lessonPlan: LessonPlan): boolean {
 /**
  * A lesson plan as the page may send it to this reader, and whether it carries teacher-only
  * material. Teacher-only material (decisions 0017, 0076) is a task's teacher notes, a
- * teacher-only resource and every resource's note, and a scenario's teacher position,
- * description, events and ATCTrainer id. A reader who may not see it gets no teacher-only
- * resources and null for the rest, so it never reaches the browser. Lesson plans are only ever
- * sent through this.
+ * teacher-only resource and every resource's note, an outline item's teacher note and its picks
+ * of teacher-only resources, and a scenario's teacher position, description, events and
+ * ATCTrainer id. A reader who may not see it gets no teacher-only resources (nor their ids on an
+ * outline item) and null for the rest, so it never reaches the browser. Lesson plans are only
+ * ever sent through this.
  *
  * training-tools is asked only when the lesson plan has some to decide on.
  */
@@ -154,6 +166,16 @@ export async function lessonPlanForReader(
 	lessonPlan: LessonPlan
 ): Promise<{ lessonPlan: SentLessonPlan; showsTeacherOnly: boolean }> {
 	const shown = hasTeacherOnly(lessonPlan) && (await maySeeTeacherNotes(locals, courseCode));
+	const heldBack = new Set(
+		shown ? [] : lessonPlan.resources.filter((r) => r.teacherOnly).map((r) => r.id)
+	);
+	const outlineFor = (items: OutlineItem[]): SentOutlineItem[] =>
+		items.map((item) => ({
+			...item,
+			teacherNote: teacherNotes(item.teacherNote, shown),
+			resources: item.resources.filter((id) => !heldBack.has(id)),
+			items: outlineFor(item.items)
+		}));
 	return {
 		showsTeacherOnly: shown,
 		lessonPlan: {
@@ -165,6 +187,7 @@ export async function lessonPlanForReader(
 			resources: lessonPlan.resources
 				.filter((resource) => shown || !resource.teacherOnly)
 				.map((resource) => ({ ...resource, note: teacherNotes(resource.note, shown) })),
+			outline: outlineFor(lessonPlan.outline),
 			scenarios: lessonPlan.scenarios.map((scenario) => ({
 				...scenario,
 				teacherPosition: shown ? scenario.teacherPosition : null,
@@ -240,9 +263,4 @@ export async function makeShownPosition(
 		const position = byId.get(id);
 		return { id, callsign: position?.callsign ?? id, retired: position?.retired ?? false };
 	};
-}
-
-/** A task as a link to its page shows it. */
-export function taskRef(task: TaskRef): TaskRef {
-	return { id: task.id, number: task.number, name: task.name };
 }

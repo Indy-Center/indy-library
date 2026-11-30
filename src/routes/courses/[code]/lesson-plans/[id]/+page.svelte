@@ -16,6 +16,7 @@
 		Prose
 	} from '@indy-center/centerline-svelte';
 	import { mdiChevronRight, mdiClockOutline } from '@mdi/js';
+	import LessonOutline from '$lib/components/LessonOutline.svelte';
 	import Retired from '$lib/components/Retired.svelte';
 	import ScenarioPosition from '$lib/components/ScenarioPosition.svelte';
 	import TeacherNotes from '$lib/components/TeacherNotes.svelte';
@@ -172,6 +173,10 @@
 {/if}
 
 <!-- Each section below is its own block, so another can sit between any two. -->
+
+{#if data.outline.length > 0}
+	<LessonOutline items={data.outline} class="mt-10" />
+{/if}
 
 {#if data.resources.length > 0}
 	<Panel title="Resources" level={2} flush class="mt-10">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CourseVersionDocument } from '$lib/server/cms/types';
+import type { CourseVersionDocument, LessonPlan } from '$lib/server/cms/types';
 import { cmsDocuments, fakeCms, library, run } from '$lib/testing/library';
 import { session } from '$lib/testing/readers';
 import { AUTHOR_CID, sgcCurrent, sgcDraft } from '$lib/testing/fixtures';
@@ -203,6 +203,60 @@ describe('/courses/[code]/lesson-plans/[id]', () => {
 
 			expect(tasks.areas.map((a) => a.name)).toEqual([null, null, null]);
 			expect(tasks.areas[0].rows[0]).toMatchObject({ number: '1.1', citations: [] });
+		});
+	});
+
+	describe('the lesson outline', () => {
+		it('is three levels of items in order, with titles, bodies and the resources they pick', async () => {
+			const { outline } = await lessonPlan(library(), 'lp-taxi');
+
+			expect(outline.map((item) => [item.id, item.title, item.body])).toEqual([
+				['out-intro', 'Lesson introduction', 'What today covers.\nWhat to bring next time.'],
+				['out-taxi', 'Taxi clearances', ''],
+				['out-debrief', 'Debrief', '']
+			]);
+			// In pick order, which is not the resources' order.
+			expect(outline[0].resources).toEqual([
+				{
+					id: 'res-card',
+					title: 'Example phraseology card',
+					url: 'https://example.com/phraseology',
+					teacherOnly: false
+				},
+				{
+					id: 'res-diagram',
+					title: 'Example Field diagram',
+					url: 'https://example.com/xmp-diagram',
+					teacherOnly: false
+				}
+			]);
+			const [quiz, practice] = outline[1].items;
+			expect([quiz.title, practice.title]).toEqual(['Taxi quiz', 'Practice']);
+			expect(quiz.items.map((item) => item.title)).toEqual(['Review the misses']);
+			expect(quiz.items[0].items).toEqual([]);
+		});
+
+		it('skips a pick naming no resource row, and keeps its item', async () => {
+			const { outline } = await lessonPlan(library(), 'lp-taxi');
+
+			expect(outline[1]).toMatchObject({ id: 'out-taxi', resources: [] });
+		});
+
+		it('leaves a picked resource in the Resources list too', async () => {
+			const data = await lessonPlan(library(), 'lp-taxi');
+
+			expect(data.resources.map((r) => r.id)).toEqual(['res-diagram', 'res-card']);
+		});
+
+		it('is empty for a lesson plan with none, and for one served with no outline at all', async () => {
+			const documents = cmsDocuments();
+			const doc = structuredClone(sgcCurrent);
+			delete (doc.modules[0].lessonPlans[0] as Partial<LessonPlan>).outline;
+			documents['/api/courseware/courses/S-GC/current'] = doc;
+			const lib = library({ cms: fakeCms(documents) });
+
+			expect((await lessonPlan(lib, 'lp-taxi')).outline).toEqual([]);
+			expect((await lessonPlan(lib, 'lp-review')).outline).toEqual([]);
 		});
 	});
 

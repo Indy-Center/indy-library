@@ -192,6 +192,60 @@ const taxiBasics: LessonPlan = {
 			note: 'SECRET-RES-ONLY-NOTE: use the second half only.'
 		}
 	],
+	// Three levels, a teacher note at each, a body of two lines and items with none, a teacher-only
+	// pick beside an open one, an item whose only pick is teacher-only, and a pick naming no row.
+	outline: [
+		{
+			id: 'out-intro',
+			title: 'Lesson introduction',
+			body: 'What today covers.\nWhat to bring next time.',
+			teacherNote: '',
+			resources: ['res-card', 'res-diagram'],
+			items: []
+		},
+		{
+			id: 'out-taxi',
+			title: 'Taxi clearances',
+			body: '',
+			teacherNote: 'SECRET-OUT-1: start on the whiteboard.',
+			resources: ['res-removed'],
+			items: [
+				{
+					id: 'out-quiz',
+					title: 'Taxi quiz',
+					body: 'Five questions.',
+					teacherNote: 'SECRET-OUT-2: give the answers only at the end.',
+					resources: ['res-answers'],
+					items: [
+						{
+							id: 'out-quiz-review',
+							title: 'Review the misses',
+							body: '',
+							teacherNote: 'SECRET-OUT-3: ask for the rule first.',
+							resources: ['res-guide', 'res-card'],
+							items: []
+						}
+					]
+				},
+				{
+					id: 'out-practice',
+					title: 'Practice',
+					body: 'Two departures.\nOne arrival.',
+					teacherNote: '',
+					resources: [],
+					items: []
+				}
+			]
+		},
+		{
+			id: 'out-debrief',
+			title: 'Debrief',
+			body: '',
+			teacherNote: '',
+			resources: [],
+			items: []
+		}
+	],
 	scenarios: [quietAfternoon, eveningPush]
 };
 
@@ -224,6 +278,7 @@ const groundReview: LessonPlan = {
 			note: ''
 		}
 	],
+	outline: [],
 	scenarios: []
 };
 
@@ -342,7 +397,7 @@ const towerDay: Scenario = {
 	teacherPosition: 'pos-xmp-gnd',
 	description: '',
 	events: [],
-	atctrainer: null,
+	atctrainer: '',
 	retired: false
 };
 
@@ -400,6 +455,7 @@ export const alcCurrent: CourseVersionDocument = {
 						}
 					],
 					resources: [],
+					outline: [],
 					// Ticket 11's position cases.
 					scenarios: [towerDay, oldDelivery, lostPosition]
 				}

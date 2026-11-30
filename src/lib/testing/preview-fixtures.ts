@@ -42,6 +42,7 @@ const richBody: LessonPlan = {
 	body: null,
 	tasks: [],
 	resources: [],
+	outline: [],
 	// A scenario with no description, events or ATCTrainer id (A-LC's "A busy day in Example
 	// Tower").
 	scenarios: alcCurrent.modules[0].lessonPlans[0].scenarios.slice(0, 1)

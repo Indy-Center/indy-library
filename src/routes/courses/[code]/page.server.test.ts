@@ -5,6 +5,7 @@ import { library, run } from '$lib/testing/library';
 import { session } from '$lib/testing/readers';
 import { AUTHOR_CID } from '$lib/testing/fixtures';
 import { load } from './+page.server';
+import { load as lessonPlanLoad } from './lesson-plans/[id]/+page.server';
 
 const student = session('1000002');
 const author = session(AUTHOR_CID);
@@ -119,12 +120,12 @@ describe('/courses/[code]', () => {
 			expect((await sgc(lib)).version.number).toBe(2);
 		});
 
-		it('is read in the shape with lesson plan tasks and resources, and kept under shape 3', async () => {
+		it('is read in the shape with lesson plan tasks, resources and outline, and kept under shape 4', async () => {
 			const lib = library();
 			await sgc(lib);
 
-			expect(SHAPE_VERSION).toBe(3);
-			const kept = await lib.store.get(`${CURRENT}?shape=3`);
+			expect(SHAPE_VERSION).toBe(4);
+			const kept = await lib.store.get(`${CURRENT}?shape=4`);
 			const [taxiBasics] = (kept?.body as typeof sgcCurrent).modules[0].lessonPlans;
 			expect(taxiBasics.tasks.map((t) => t.id)).toEqual([
 				'lpt-heading',
@@ -141,12 +142,17 @@ describe('/courses/[code]', () => {
 				'res-card',
 				'res-guide'
 			]);
+			expect(taxiBasics.outline.map((item) => item.id)).toEqual([
+				'out-intro',
+				'out-taxi',
+				'out-debrief'
+			]);
 		});
 
 		describe('kept in an older shape', () => {
-			/** Copies of what the page reads, kept before the contract last changed shape (2). */
+			/** Copies of what the page reads, kept before the contract last changed shape (3). */
 			async function keepOldShape(lib: ReturnType<typeof library>) {
-				const old = (path: string) => copyKey(path, 2);
+				const old = (path: string) => copyKey(path, 3);
 				await lib.store.put(old(CURRENT), {
 					fetchedAt: lib.clock.now,
 					body: { ...sgcCurrent, course: { ...sgcCurrent.course, title: 'Old shape' } }
@@ -185,15 +191,23 @@ describe('/courses/[code]', () => {
 		await expect(sgc(lib)).rejects.toMatchObject({ status: 503 });
 	});
 
-	it("counts each lesson plan's tasks (a heading too) and scenarios", async () => {
-		const data = await sgc(library());
+	it("counts each lesson plan's tasks as its page does (no heading or top-level row) and its scenarios", async () => {
+		const lib = library();
+		const data = await sgc(lib);
 
 		expect(
 			data.modules[0].lessonPlans.map((lp) => [lp.id, lp.taskCount, lp.scenarioCount])
 		).toEqual([
-			['lp-taxi', 7, 2],
-			['lp-review', 1, 0]
+			['lp-taxi', 4, 2],
+			['lp-review', 0, 0]
 		]);
+		for (const { id, taskCount } of data.modules[0].lessonPlans) {
+			const page = await run(
+				lessonPlanLoad,
+				lib.event(student, `/courses/S-GC/lesson-plans/${id}`, { code: 'S-GC', id })
+			);
+			expect(page.tasks.count).toBe(taskCount);
+		}
 	});
 
 	it('sends no teacher-only material in the counts', async () => {
@@ -208,8 +222,8 @@ describe('/courses/[code]', () => {
 		expect(
 			data.modules[0].lessonPlans.map((lp) => [lp.id, lp.taskCount, lp.scenarioCount])
 		).toEqual([
-			['lp-taxi', 7, 2],
-			['lp-review', 1, 0],
+			['lp-taxi', 4, 2],
+			['lp-review', 0, 0],
 			['lp-draft-handoffs', 0, 0]
 		]);
 	});

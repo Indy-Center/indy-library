@@ -62,7 +62,7 @@ export const CMS_TIMEOUT_MS = 5_000;
  * nor as the fallback while the CMS fails. Copies kept before there was a shape version are
  * filed under the bare path, which is shape 1.
  */
-export const SHAPE_VERSION = 3;
+export const SHAPE_VERSION = 4;
 
 /** Where the copy of the document at `path` is kept. */
 export function copyKey(path: string, shape = SHAPE_VERSION): string {
@@ -131,12 +131,24 @@ export function createCms(options: CmsOptions): Cms {
 		async courseVersion(code, which) {
 			const path = `/api/courseware/courses/${encodeURIComponent(code)}/${which}`;
 			const freshMs = which === 'draft' ? DRAFT_FRESH_MS : FRESH_MS;
-			return (await read(path, freshMs, true)) as CourseVersionDocument | null;
+			return withOutlines((await read(path, freshMs, true)) as CourseVersionDocument | null);
 		},
 		catalogue() {
 			catalogueRead ??= read('/api/courseware/catalogue', FRESH_MS, false) as Promise<Catalogue>;
 			return catalogueRead;
 		}
+	};
+}
+
+/** The document with `outline: []` on any lesson plan the CMS served without one. */
+function withOutlines(doc: CourseVersionDocument | null): CourseVersionDocument | null {
+	if (!doc) return null;
+	return {
+		...doc,
+		modules: doc.modules.map((module) => ({
+			...module,
+			lessonPlans: module.lessonPlans.map((lp) => ({ ...lp, outline: lp.outline ?? [] }))
+		}))
 	};
 }
 
